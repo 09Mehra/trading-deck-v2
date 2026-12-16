@@ -1,0 +1,168 @@
+# Trading Command Deck
+
+Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold — live charts, AI signal, multi-timeframe confluence, 26 strategy backtests, market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news — sab ek jagah.
+
+> Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta.
+
+## Chalayein
+
+1. `config.json` kholein (AI optional hai, baaki sab bina key ke chalta hai).
+2. `run.bat` par double-click karein.
+3. Browser me `http://127.0.0.1:5000` khulega.
+
+Requirements: Python 3.10+ (Windows). `run.bat` khud dependencies (`flask`, `requests`, `pandas`, `yfinance`) install kar leta hai.
+
+Manual chalane ke liye:
+
+```bat
+pip install -r requirements.txt
+python server.py
+```
+
+Alag port par chalana ho to: `set PORT=5055 && python server.py` (ya `config.json` me `"port": 5055`).
+
+## Mobile par kaise use karein
+
+Mobile browser me `127.0.0.1` nahi khulega — phone ko PC ka **local Wi-Fi IP** chahiye.
+
+1. PC aur phone ko **ek hi Wi-Fi** par rakhein.
+2. PC par `run.bat` chalayein. Black window me ye line dikhegi:
+   `Mobile / same Wi-Fi -> http://192.168.x.x:5000`
+3. Phone ke browser me wahi address kholo, jaise `http://192.168.1.10:5000` (https nahi, sirf http).
+4. Chrome me menu → **Add to Home screen** se app ki tarah rakh sakte hain
+   (chart landscape me sabse achha dikhta hai).
+5. PC ka server window band/sleep hua to mobile par bhi band ho jayega. PC ka IP badal
+   sakta hai — naya IP server window ya `ipconfig` me dikhega.
+
+`config.json` me `"host": "0.0.0.0"` isliye hai ki phone connect kar sake. Sirf trusted
+Wi-Fi par use karein (dashboard me koi login nahi hai). Wapas sirf PC par chalana ho to
+`"host": "127.0.0.1"` kar dein. Windows firewall me port 5000 allow hai (LocalSubnet only).
+
+Ollama AI bhi phone se kaam karega — model PC par chalega, phone sirf dashboard kholta hai.
+
+## Kya-kya hai
+
+| Section | Details |
+| --- | --- |
+| Watchlist + ticker | Crypto (Delta Exchange), **India (NSE/BSE)** aur Forex/Gold (Yahoo Finance) ke live prices, 1h sparklines, 3s refresh |
+| Chart | TradingView chart — timeframe 15m/1h/4h/1d, EMA 20/50, EMA 60/260, Bollinger, RSI, MACD, Volume, Stoch RSI on/off |
+| Quick LONG / SHORT | Chart toolbar ke **▲ Long** / **▼ Short** se paper ticket khulta hai — live entry, ATR-based (ya selected strategy ka) SL/TP, 1% risk ke hisaab se qty, R:R preview. Confirm karte hi position khul jati hai aur chart ke neeche position chip (entry, SL, TP, live P&L) dikhta hai |
+| AI signal | EMA 20/50 + MACD + RSI composite score, ATR(14) ke saath explanation; signal ko Telegram par share karein |
+| Multi-timeframe | 15m / 1h / 4h / 1d ka alag-alag score aur confluence summary (cell par click karke timeframe badlein) |
+| Quick backtest | Koi bhi strategy chun kar last ~1000 candles par test (fees included, buy & hold se compare) |
+| Strategy Lab | 26 classic strategies + AI composite (including **EMA 60/260 Trend**): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chat me us strategy ka entry, SL, target + full explanation**. Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain |
+| Market scanner | Ek click me poore watchlist par RSI, EMA trend, 20-bar breakout/breakdown, volume spike aur AI score; row par click = chart |
+| Paper portfolio | $10,000 virtual balance, live price par long/short, SL/TP auto-close, live P&L, equity curve, win rate; browser me save. **India symbols INR me quote hote hain aur live USD/INR rate se USD accounting hoti hai** |
+| Risk calculator | Capital (USD), risk %, entry, SL, target se position size, notional, leverage, R:R. Live price aur ATR se auto-fill; ek click me journal ya paper portfolio me bhejein. India symbol par entry/stop INR me hote hain aur size/risk USD me convert hoke dikhta hai (live USD/INR) |
+| Trade journal | Open/closed trades, P&L, win rate, avg R; browser localStorage me save; CSV export |
+| Price alerts | Upar/neeche price cross hote hi toast + beep + browser notification; optional Telegram message |
+| Funding & OI | Delta Exchange ka mark price, funding rate (annualised ke saath), open interest, 24h range |
+| Live order book | Delta Exchange ke top 8 bids/asks, spread aur bid/ask imbalance (2.5s refresh) |
+| Global markets | 3D globe (drag/zoom/tap city -> chart), 24h session timeline, city clocks, market open/closed |
+| Market news | RSS se latest markets + crypto news, category tabs, har 3 minute refresh |
+| AI Assistant | `/` dabayein ya 💬 button; chart, signal, MTF, lab, risk, paper portfolio aur selected strategy plan ka live context AI ko milta hai |
+
+Keyboard: `/` = AI chat kholo, `Esc` = chat ya chart ticket band karo.
+
+## Indian market
+
+Naya **India** tab watchlist me add hai:
+
+- **Indices** — NIFTY 50, BANK NIFTY, SENSEX
+- **Stocks** — RELIANCE, TCS, HDFC BANK, INFY, ICICI BANK, SBIN, ITC
+
+In sab par chart, AI signal, multi-timeframe, strategy backtests, scanner, alerts aur paper trading sab kaam karte hain. NSE/BSE market timing **9:15–15:30 IST** (Mon–Fri) hai; Yahoo Finance se data aata hai, isliye quotes **15-minute delayed** ho sakte hain (live intraday ke liye broker terminal behtar hai).
+
+> Indian prices **INR (₹)** me dikhte hain. Paper portfolio ka balance USD me hai, isliye NIFTY/stock position ka margin aur P&L live **USD/INR** rate se convert hoke balance me add hote hain — position ke meta me conversion rate dikhta hai.
+
+## Chart se LONG / SHORT paper trade
+
+1. Chart toolbar me **▲ Long** ya **▼ Short** dabayein.
+2. Chart ke upar ticket khulega: live **entry**, qty, **SL**, **TP**.
+   - Qty default = paper equity ka 1% risk (SL distance ke hisaab se), balance se zyada ho to auto cap.
+   - SL/TP default = 1.5×ATR / 2×ATR. Agar Strategy Lab me koi strategy selected hai to usi ka **plan** use hota hai (chat ke `▲ LONG paper` / `▼ SHORT paper` buttons bhi wahi karte hain).
+   - `↻ Levels` = SL/TP dobara auto, `Max` = poora available balance.
+3. **Open LONG / SHORT** dabao — virtual position turant khul jati hai.
+4. Chart ke neeche **position chip** dikhega: side, qty, entry, SL, TP aur live P&L. Chip par `✕` se close, chip par click se paper portfolio panel.
+5. SL/TP hit hote hi position auto-close (beep ke saath).
+
+> Chart TradingView ka free embed hai, isliye uske andar drawing inject nahi hoti — ticket aur position chip chart ke upar/neeche overlay me dikhte hain. Real order kahin nahi jata.
+
+## AI setup (optional)
+
+`config.json` me `provider` badlein:
+
+- **gemini** (default) — [aistudio.google.com/apikey](https://aistudio.google.com/apikey) se free key le kar `gemini_api_key` daalein. `gemini_model` khaali chhodne par latest Flash model auto chuna jata hai.
+- **ollama** (bilkul free/local) — [ollama.com](https://ollama.com) install karein, phir terminal me `ollama serve` aur `ollama pull llama3.2:3b`. Key ki zaroorat nahi. Bada model chahiye to `ollama_model` badal dein.
+- **openai** — `openai_api_key` daalein. OpenRouter/Groq jaise OpenAI-compatible endpoint ke liye `openai_base_url` aur `openai_model` badlein.
+- **anthropic** — `anthropic_api_key` aur `model` daalein.
+
+Key environment variable se bhi de sakte hain: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`.
+
+Header me AI badge dekhein: `AI · setup` (yellow) ka matlab key missing hai, `AI · <provider>` (green) ka matlab ready.
+
+## Telegram alerts setup (optional)
+
+Telegram me alerts aur signal bhejne ke liye (bilkul free):
+
+1. Telegram me **@BotFather** ko kholo → `/newbot` → naam do → token milega
+   (`123456789:ABC...` jaisa).
+2. Apne naye bot ko chat me `/start` bhejo.
+3. **@userinfobot** ko message karo — wo tumhari **chat id** batayega (e.g. `123456789`).
+4. `config.json` me ye do lines bharo:
+
+```json
+"telegram_bot_token": "123456789:ABC...",
+"telegram_chat_id": "123456789"
+```
+
+5. Server restart karo (`run.bat`). Alerts panel me **Telegram: ready** dikhega.
+6. **"Telegram par bhi bhejo"** tick karo (ek baar), phir `Test` button dabao.
+   Price alert trigger hote hi Telegram message jayega, aur AI signal card ke
+   `📤 Telegram` button se current signal bhi bhej sakte ho.
+
+> Alert check browser me hota hai — dashboard tab khula (ya background me) hona chahiye.
+> Telegram sirf message deliver karta hai, alerts server par 24x7 nahi chalte.
+
+## Data sources
+
+- **Delta Exchange** India API — crypto perpetuals: prices, candles, funding/OI, order book. (Crypto symbols: BTCUSD, ETHUSD, SOLUSD, XRPUSD, BNBUSD.)
+- **Yahoo Finance** (yfinance) — Forex aur Gold: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/INR, Gold.
+- **Yahoo Finance — India** — NSE/BSE indices (`^NSEI`, `^NSEBANK`, `^BSESN`) aur `.NS` stocks. Quotes ~15 min delayed; candles 15m/1h/4h/1d.
+- **RSS** — Economic Times, LiveMint, Business Standard, Investing.com, CNBC, CoinTelegraph, Decrypt, Yahoo Finance.
+- **TradingView** widget, Three.js globe, world-atlas land map (CDN se load hote hain — internet chahiye).
+
+Server par candles cache hote hain (Delta 20s, Yahoo 60s) taaki APIs par load kam pade. India quotes ~30s aur Forex ~15s cache hote hain. `config.json` aur baaki server files browser ko expose nahi hoti (sirf allowlisted front-end assets serve hote hain).
+
+## Files
+
+```
+server.py      Flask server + market data + RSS news + AI providers
+index.html     page structure
+style.css      dark neon theme + responsive layout
+core.js        helpers, symbols/cities, indicators, 26 strategies + backtest
+app.js         watchlist, ticker, chart, signal, MTF, quick backtest, Strategy Lab, sessions
+desk.js        risk calculator + trade journal (+ CSV)
+market.js      price alerts, Telegram, funding/OI, order book, news
+scanner.js     market scanner (RSI, trend, breakout, volume spike)
+portfolio.js   paper-trading portfolio + equity curve
+chat.js        AI chat panel + live context
+globe.js       3D globe (Three.js)
+boot.js        app wiring + timers
+config.json    AI provider keys + Telegram + port
+run.bat        Windows launcher
+requirements.txt
+```
+
+## API endpoints (local)
+
+`/api/prices`, `/api/candles?src=delta|fx|in&sym=...&tf=15m|1h|4h|1d&limit=...`, `/api/funding`, `/api/depth?symbol=BTCUSD`, `/api/news?cat=all|markets|crypto&limit=60`, `/api/status`, `/api/chat` (POST), `/api/telegram` (POST `{"text": "..."}`).
+
+## Troubleshooting
+
+- **Prices "—" ya OFFLINE** — internet check karein; Delta/Yahoo kabhi-kabhi block karte hain, 3 second me retry hota rahega.
+- **Chart khaali** — ad-blocker `s3.tradingview.com` block kar raha hoga; chart ke upar diye link se TradingView par khol sakte hain.
+- **3D globe nahi dikha** — browser me WebGL off ho sakta hai; ya CDN block ho. Baaki app normal chalega.
+- **AI "setup" dikha raha hai** — `config.json` me key daal kar `run.bat` dobara chalayein.
+- **Telegram "setup" dikha raha hai** — `telegram_bot_token` aur `telegram_chat_id` dono bharein, phir server restart karein. Bot ko pehle `/start` bhejna zaroori hai.
+- **Journal/alerts/paper portfolio gayab** — ye browser ke localStorage me hain; browser ka data clear karne par chale jayenge (isliye journal CSV export karte rahein).

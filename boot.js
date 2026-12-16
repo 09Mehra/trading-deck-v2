@@ -1,0 +1,82 @@
+/* ==========================================================================
+   Trading Command Deck - boot / wiring
+   ========================================================================== */
+
+function bindShell() {
+  $('tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-tab]');
+    if (!b) return;
+    state.tab = b.dataset.tab;
+    renderTabs();
+  });
+  $('list').addEventListener('click', e => {
+    const row = e.target.closest('.row[data-sym]');
+    if (row) pick(row.dataset.sym);
+  });
+  $('studies').addEventListener('click', e => {
+    const b = e.target.closest('[data-study]');
+    if (!b) return;
+    const id = b.dataset.study;
+    studies = studies.includes(id) ? studies.filter(x => x !== id) : [...studies, id];
+    if (!studies.length) studies = ['ema'];
+    store.set('td2_studies', studies);
+    renderStudyChips();
+    renderChart();
+  });
+  $('tf').addEventListener('change', e => setTf(e.target.value));
+  $('mtf').addEventListener('click', e => {
+    const b = e.target.closest('[data-mtf]');
+    if (b) setTf(b.dataset.mtf);
+  });
+  $('sess').addEventListener('click', e => {
+    const b = e.target.closest('[data-tv]');
+    if (!b) return;
+    chart(b.dataset.tv);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
+function init() {
+  buildTicker();
+  bindShell();
+  if ($('tf')) $('tf').value = state.tf;   /* saved timeframe dropdown me dikhe */
+  renderTabs();
+  renderStudyChips();
+  renderChart();
+  bindBacktest();
+  bindLab();
+  resetLab();
+  bindDesk();
+  bindMarket();
+  bindScanner();
+  bindPortfolio();
+  bindChat();
+  loadAIStatus();
+  tickClock();
+  renderSessions();
+  signal();
+  mtfLoad(true);
+  poll();
+  loadNews();
+
+  setInterval(poll, 3000);
+  setInterval(() => {
+    if (document.hidden) return;
+    signal();
+    mtfLoad();
+  }, 45000);
+  setInterval(tickClock, 1000);
+  setInterval(renderSessions, 15000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    poll();
+    if (typeof pollFunding === 'function') pollFunding();
+    if (typeof pollDepth === 'function') pollDepth();
+    if (typeof syncAlertPricePlaceholder === 'function') syncAlertPricePlaceholder();
+  });
+  window.addEventListener('online', () => toast('Internet wapas aa gaya', 'ok'));
+  window.addEventListener('offline', () => toast('Internet connection gaya \u2014 prices ruk jayengi', 'err', 6000));
+}
+
+init();
