@@ -64,9 +64,9 @@ function toast(msg, type, ms) {
 /* ---------- symbols / static data ---------- */
 const L = {
   Crypto: [
-    ['BTCUSD', 'BINANCE:BTCUSDT', 'delta'], ['ETHUSD', 'BINANCE:ETHUSDT', 'delta'],
-    ['SOLUSD', 'BINANCE:SOLUSDT', 'delta'], ['XRPUSD', 'BINANCE:XRPUSDT', 'delta'],
-    ['BNBUSD', 'BINANCE:BNBUSDT', 'delta']
+    ['BTCUSD', 'DELTAIN:BTCUSD.P', 'delta'], ['ETHUSD', 'DELTAIN:ETHUSD.P', 'delta'],
+    ['SOLUSD', 'DELTAIN:SOLUSD.P', 'delta'], ['XRPUSD', 'DELTAIN:XRPUSD.P', 'delta'],
+    ['BNBUSD', 'DELTAIN:BNBUSD.P', 'delta']
   ],
   India: [
     ['NIFTY 50', 'NSE:NIFTY', 'in'], ['BANK NIFTY', 'NSE:BANKNIFTY', 'in'], ['SENSEX', 'BSE:SENSEX', 'in'],
@@ -86,7 +86,7 @@ Object.keys(L).forEach(group => L[group].forEach(([name, tv, src]) => {
   ALL.push(name);
 }));
 
-const SRC_LABEL = { delta: 'Delta Exchange', fx: 'Yahoo Finance', in: 'NSE/BSE \u00b7 Yahoo' };
+const SRC_LABEL = { delta: 'Delta Exchange', fx: 'Yahoo Finance', in: 'NSE/BSE \u00b7 Yahoo', angel: 'Angel One' };
 const srcLabel = s => SRC_LABEL[s] || 'Yahoo Finance';
 const ccyOf = s => (SYM[s] && SYM[s].ccy) || 'USD';
 const ccySym = s => ccyOf(s) === 'INR' ? '\u20b9' : '$';
@@ -106,8 +106,8 @@ const CITIES = [
   ['Dubai', 25.2, 55.3, 6.5, 14.5, 'DFM:DFMGI', 'DFM Index', 'Asia/Dubai']
 ];
 
-const TF = ['15m', '1h', '4h', '1d'];
-const TV_INT = { '15m': '15', '1h': '60', '4h': '240', '1d': 'D' };
+const TF = ['5m', '15m', '30m', '1h', '4h', '1d'];
+const TV_INT = { '5m': '5', '15m': '15', '30m': '30', '1h': '60', '4h': '240', '1d': 'D' };
 
 const savedState = store.get('td2_state', {}) || {};
 const state = {
@@ -169,6 +169,7 @@ function calc(c) {
   });
 }
 
+const avg = a => a.reduce((p, q) => p + q, 0) / (a.length || 1);
 const roll = (a, n, f) => a.map((_, i) => i < n - 1 ? NaN : f(a.slice(i - n + 1, i + 1)));
 const sma = (a, n) => roll(a, n, w => w.reduce((p, q) => p + q, 0) / n);
 const sdv = (a, n) => roll(a, n, w => {
@@ -191,7 +192,319 @@ const lvl = (arr, n, m) => arr.map((_, i) => {
   return sv ? pv / sv : NaN;
 });
 
-/* ---------- 26 strategies + AI composite ---------- */
+/* ---------- strategy data guard (short / malformed OHLC -> zeros) ---------- */
+function ensureData(D) {
+  const n = D && Array.isArray(D.c) ? D.c.length : 0;
+  if (!D || !Array.isArray(D.c) || n < 62 ||
+      !Array.isArray(D.o) || !Array.isArray(D.h) || !Array.isArray(D.l) || !Array.isArray(D.v)) {
+    return new Array(n).fill(0);
+  }
+  return null;
+}
+const trueRange = (h, l, c) => h.map((v, i) =>
+  i ? Math.max(v - l[i], Math.abs(v - c[i - 1]), Math.abs(l[i] - c[i - 1])) : v - l[i]);
+
+/* ---------- NRC / WRC pattern detection ---------- */
+function ncrPattern(D, i, opt = {}) {
+  if (ensureData(D) || !D.h || !D.l || !D.o || !D.c || i < 26 || i >= D.c.length) return null;
+  const { o, h, l, c } = D;
+  const a = opt.atr || rma(trueRange(h, l, c), 14);
+  const minK = opt.minK || 3, maxK = opt.maxK || 6;
+  for (let k = maxK; k >= minK; k--) {
+    const m = i - k - 1; if (m < 25) continue;
+    const mr = h[m] - l[m], mb = Math.abs(c[m] - o[m]);
+    if (!(mr > 0) || mr < 1.0 * a[i] || mb < 0.5 * mr) continue;
+    let ok = true; const bodies = [], ranges = [], rngs = [];
+    for (let j = m + 1; j < i; j++) {
+      const b1 = Math.min(o[j], c[j]), b2 = Math.max(o[j], c[j]), bb = b2 - b1, rr = h[j] - l[j];
+      const br = bb > 0 ? Math.max(0, Math.min(b2, h[m]) - Math.max(b1, l[m])) / bb : 0;
+      const rr2 = rr > 0 ? Math.max(0, Math.min(h[j], h[m]) - Math.max(l[j], l[m])) / rr : 0;
+      bodies.push(br); ranges.push(rr2); rngs.push(rr);
+      if (h[j] > h[m] + 0.05 * mr || l[j] < l[m] - 0.05 * mr || br < 0.8 || rr2 < 0.65) { ok = false; break; }
+    }
+    if (!ok || bodies.length < 2) continue;
+    const avgBody = bodies.reduce((p, q) => p + q, 0) / bodies.length;
+    const avgRange = ranges.reduce((p, q) => p + q, 0) / ranges.length;
+    if (avgBody < 0.85 || avgRange < 0.75) continue;
+    if (avg(rngs) > 0.55 * mr || Math.abs(c[i - 1] - c[m]) > 0.35 * mr) continue;
+    return { m, k, hi: h[m], lo: l[m], mr };
+  }
+  return null;
+}
+function ncrBreakout(D, opt = {}) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c, v } = D;
+  const a = opt.atr || rma(trueRange(h, l, c), 14);
+  const out = c.map(() => 0); let pos = 0, peak = 0, trough = 0, bars = 0, level = 0, cool = 0;
+  const hasVol = Array.isArray(v) && v.some(x => x > 0);
+  for (let i = 62; i < c.length; i++) {
+    if (cool > 0) cool--;
+    if (pos === 1) { bars++; peak = Math.max(peak, c[i]); if (c[i] < level || c[i] < peak - 1.5 * a[i] || bars >= 80) { pos = 0; cool = 3; } }
+    else if (pos === -1) { bars++; trough = Math.min(trough, c[i]); if (c[i] > level || c[i] > trough + 1.5 * a[i] || bars >= 80) { pos = 0; cool = 3; } }
+    if (pos === 0 && cool === 0) {
+      const p = ncrPattern(D, i, { ...opt, atr: a }); if (!p) continue;
+      const volOk = !hasVol || v[i] >= 1.2 * avg(v.slice(Math.max(0, i - 20), i));
+      const buf = 0.08 * a[i];
+      if (c[i] > p.hi + buf && c[i] > o[i] && volOk) { pos = 1; bars = 0; peak = c[i]; level = p.hi - 0.05 * a[i]; }
+      else if (c[i] < p.lo - buf && c[i] < o[i] && volOk) { pos = -1; bars = 0; trough = c[i]; level = p.lo + 0.05 * a[i]; }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function wrcRange(D, i, opt = {}) {
+  if (ensureData(D) || !D.h || !D.l || !D.c) return null;
+  const { h, l, c } = D, a = opt.atr || rma(trueRange(h, l, c), 14), n = opt.n || 20;
+  if (i < n + 5 || i >= c.length) return null;
+  const hi = Math.max(...h.slice(i - n, i)), lo = Math.min(...l.slice(i - n, i)), width = hi - lo;
+  if (width < 2.8 * a[i] || width > 14 * a[i]) return null;
+  const nearHi = h.slice(i - n, i).filter(x => x >= hi - 0.2 * a[i]).length;
+  const nearLo = l.slice(i - n, i).filter(x => x <= lo + 0.2 * a[i]).length;
+  if (nearHi < 2 || nearLo < 2) return null;
+  let turns = 0;
+  for (let j = i - n + 1; j < i; j++) if (Math.sign(c[j] - c[j - 1]) !== Math.sign(c[j - 1] - c[j - 2])) turns++;
+  if (turns < 5) return null;
+  return { hi, lo, width };
+}
+function wrcFailure(D, opt = {}) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c, v } = D;
+  const a = opt.atr || rma(trueRange(h, l, c), 14);
+  const out = c.map(() => 0); let pos = 0, stop = 0, target = 0, bars = 0, cool = 0;
+  const hasVol = Array.isArray(v) && v.some(x => x > 0);
+  for (let i = 62; i < c.length; i++) {
+    if (cool > 0) cool--;
+    if (pos === 1) { bars++; if (c[i] >= target || c[i] <= stop || bars >= 18) { pos = 0; cool = 2; } }
+    else if (pos === -1) { bars++; if (c[i] <= target || c[i] >= stop || bars >= 18) { pos = 0; cool = 2; } }
+    if (pos === 0 && cool === 0) {
+      const r = wrcRange(D, i, { ...opt, atr: a }); if (!r) continue;
+      const volOk = !hasVol || v[i] >= 1.2 * avg(v.slice(Math.max(0, i - 20), i));
+      const buf = 0.15 * a[i], poke = 0.15 * a[i];
+      if (h[i] > r.hi + poke && c[i] < r.hi - buf && c[i] < o[i] && volOk) { pos = -1; stop = Math.max(h[i], r.hi) + 0.4 * a[i]; target = r.lo + 0.5 * r.width; bars = 0; }
+      else if (l[i] < r.lo - poke && c[i] > r.lo + buf && c[i] > o[i] && volOk) { pos = 1; stop = Math.min(l[i], r.lo) - 0.4 * a[i]; target = r.hi - 0.5 * r.width; bars = 0; }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+
+/* ---------- shared helpers for advanced strategies ---------- */
+function supertrend(h, l, c, n = 10, mult = 3) {
+  const a = atr(h, l, c, n);
+  let fu = 0, fl = 0, dr = 1;
+  const dir = c.map((_, i) => {
+    const m = (h[i] + l[i]) / 2;
+    let u = m + mult * a[i], d = m - mult * a[i];
+    if (i) {
+      if (!(u < fu || c[i - 1] > fu)) u = fu;
+      if (!(d > fl || c[i - 1] < fl)) d = fl;
+    }
+    fu = u; fl = d;
+    dr = dr == 1 ? (c[i] < fl ? -1 : 1) : (c[i] > fu ? 1 : -1);
+    return i < n ? 0 : dr;
+  });
+  return { dir, atr: a };
+}
+function adxDI(D, n = 14) {
+  const { h, l, c } = D;
+  const tr = h.map((v, i) => i ? Math.max(v - l[i], Math.abs(v - c[i - 1]), Math.abs(l[i] - c[i - 1])) : v - l[i]);
+  const pdm = h.map((v, i) => i ? Math.max(v - h[i - 1], 0) : 0);
+  const ndm = l.map((v, i) => i ? Math.max(l[i - 1] - l[i], 0) : 0);
+  const pos = pdm.map((v, i) => v > ndm[i] ? v : 0), neg = ndm.map((v, i) => v > pdm[i] ? v : 0);
+  const at = rma(tr, n), sv = at.map(x => x || 1);
+  const P = rma(pos, n).map((v, i) => 100 * v / sv[i]), M = rma(neg, n).map((v, i) => 100 * v / sv[i]);
+  const dx = P.map((v, i) => 100 * Math.abs(v - M[i]) / ((v + M[i]) || 1));
+  return { adx: rma(dx, n), plus: P, minus: M };
+}
+const roc = (c, n) => c.map((v, i) => i < n ? NaN : (v / c[i - n] - 1) * 100);
+const bb = (c, n = 20, k = 2) => {
+  const m = sma(c, n), s = sdv(c, n);
+  return { m, s, u: m.map((v, i) => v + k * s[i]), l: m.map((v, i) => v - k * s[i]) };
+};
+
+/* ---------- 27-36: advanced strategies (real entry + exit, flat when no setup) ---------- */
+/* 27. Connors RSI(2) mean reversion with EMA 200 trend filter */
+function stratRsi2(D) {
+  const c = D.c, r2 = rsi(c, 2), e200 = ema(c, 200), out = c.map(() => 0);
+  let pos = 0, bars = 0;
+  for (let i = 1; i < c.length; i++) {
+    if (i >= 200) {
+      if (pos === 1) { bars++; if (r2[i] > 65 || c[i] < e200[i] || bars >= 10) { pos = 0; bars = 0; } }
+      else if (pos === -1) { bars++; if (r2[i] < 35 || c[i] > e200[i] || bars >= 10) { pos = 0; bars = 0; } }
+      if (pos === 0) {
+        if (r2[i] < 10 && c[i] > e200[i]) { pos = 1; bars = 0; }
+        else if (r2[i] > 90 && c[i] < e200[i]) { pos = -1; bars = 0; }
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratRsi2.raw = true;
+
+/* 28. Bollinger mean reversion: fade 2-SD band, exit at mid-band / 2 ATR stop / 15 bars */
+function stratBbRev(D) {
+  const { c, h, l } = D, b = bb(c, 20, 2), a = atr(h, l, c, 14), r = rsi(c, 14), out = c.map(() => 0);
+  let pos = 0, entry = 0, bars = 0;
+  for (let i = 1; i < c.length; i++) {
+    if (!isNaN(b.m[i])) {
+      if (pos === 1) { bars++; if (c[i] >= b.m[i] || c[i] <= entry - 2 * a[i] || bars >= 15) { pos = 0; bars = 0; } }
+      else if (pos === -1) { bars++; if (c[i] <= b.m[i] || c[i] >= entry + 2 * a[i] || bars >= 15) { pos = 0; bars = 0; } }
+      if (pos === 0) {
+        if (c[i] < b.l[i] && r[i] < 38) { pos = 1; entry = c[i]; bars = 0; }
+        else if (c[i] > b.u[i] && r[i] > 62) { pos = -1; entry = c[i]; bars = 0; }
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratBbRev.raw = true;
+
+/* 29. Donchian 20 breakout + EMA 200 filter + 2.5xATR trailing stop */
+function stratDonchianTrail(D) {
+  const { c, h, l } = D, H = mxx(h, 20), L = mnn(l, 20), a = atr(h, l, c, 14), e200 = ema(c, 200), out = c.map(() => 0);
+  let pos = 0, peak = 0, trough = 0;
+  for (let i = 21; i < c.length; i++) {
+    if (pos === 1) {
+      peak = Math.max(peak, c[i]);
+      if (c[i] < peak - 2.5 * a[i] || c[i] < e200[i]) pos = 0;
+    } else if (pos === -1) {
+      trough = Math.min(trough, c[i]);
+      if (c[i] > trough + 2.5 * a[i] || c[i] > e200[i]) pos = 0;
+    }
+    if (pos === 0) {
+      if (c[i] > H[i - 1] && c[i] > e200[i]) { pos = 1; peak = c[i]; }
+      else if (c[i] < L[i - 1] && c[i] < e200[i]) { pos = -1; trough = c[i]; }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratDonchianTrail.raw = true;
+
+/* 30. Supertrend flip + ADX(14) > 22 strength filter */
+function stratStAdx(D) {
+  const { c } = D, st = supertrend(D.h, D.l, c, 10, 3).dir, ad = adxDI(D, 14).adx, out = c.map(() => 0);
+  let pos = 0;
+  for (let i = 1; i < c.length; i++) {
+    if (st[i] !== 0 && st[i] !== st[i - 1]) {
+      if (pos !== 0) pos = 0;            // exit on flip
+      if (ad[i] > 22) pos = st[i];        // enter only if trend is strong
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratStAdx.raw = true;
+
+/* 31. EMA 20/50 cross with EMA 200 trend filter: only longs above EMA 200, only shorts below */
+function stratEmaCross200(D) {
+  const { c } = D, e20 = ema(c, 20), e50 = ema(c, 50), e200 = ema(c, 200), out = c.map(() => 0);
+  for (let i = 200; i < c.length; i++) {
+    if (e20[i] > e50[i] && c[i] > e200[i]) out[i] = 1;
+    else if (e20[i] < e50[i] && c[i] < e200[i]) out[i] = -1;
+  }
+  return out;
+}
+stratEmaCross200.raw = true;
+
+/* 32. Bollinger squeeze breakout: low volatility contraction then band breakout, exit at mid-band or 2xATR trail */
+function stratSqueeze(D) {
+  const { c, o, h, l } = D, b = bb(c, 20, 2), a = atr(h, l, c, 14), out = c.map(() => 0);
+  const bw = b.m.map((v, i) => (isNaN(v) || !v || isNaN(b.s[i])) ? NaN : (4 * b.s[i]) / v);
+  const bwAvg = sma(bw.map(v => isNaN(v) ? 0 : v), 50);
+  let pos = 0, peak = 0, trough = 0;
+  for (let i = 60; i < c.length; i++) {
+    const squeeze = bw[i] < bwAvg[i] * 0.8;
+    if (pos === 1) {
+      peak = Math.max(peak, c[i]);
+      if (c[i] < b.m[i] || c[i] < peak - 2 * a[i]) pos = 0;
+    } else if (pos === -1) {
+      trough = Math.min(trough, c[i]);
+      if (c[i] > b.m[i] || c[i] > trough + 2 * a[i]) pos = 0;
+    }
+    if (pos === 0) {
+      let recent = false;
+      for (let j = Math.max(0, i - 4); j < i; j++) if (bw[j] < bwAvg[j] * 0.8) { recent = true; break; }
+      if (recent && c[i] > b.u[i] && c[i] > o[i]) { pos = 1; peak = c[i]; }
+      else if (recent && c[i] < b.l[i] && c[i] < o[i]) { pos = -1; trough = c[i]; }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratSqueeze.raw = true;
+
+/* 33. VWAP(20) trend: ADX > 20 + two closes above/below VWAP with EMA 20/50 alignment, exit on VWAP cross or EMA cross */
+function stratVwapTrend(D) {
+  const { c, o, h, l } = D;
+  const tp = c.map((v, i) => (h[i] + l[i] + v) / 3);
+  const vol = D.v.some(x => x > 0) ? D.v : c.map(() => 1);
+  const vw = lvl(tp, 20, vol), e20 = ema(c, 20), e50 = ema(c, 50), ad = adxDI(D, 14).adx, out = c.map(() => 0);
+  let pos = 0;
+  for (let i = 21; i < c.length; i++) {
+    if (isNaN(vw[i])) continue;
+    if (pos === 1) { if (c[i] < vw[i] || e20[i] < e50[i]) pos = 0; }
+    else if (pos === -1) { if (c[i] > vw[i] || e20[i] > e50[i]) pos = 0; }
+    if (pos === 0 && ad[i] > 20) {
+      if (c[i] > vw[i] && c[i - 1] > vw[i - 1] && e20[i] > e50[i] && c[i] > o[i]) pos = 1;
+      else if (c[i] < vw[i] && c[i - 1] < vw[i - 1] && e20[i] < e50[i] && c[i] < o[i]) pos = -1;
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratVwapTrend.raw = true;
+
+/* 34. Dual momentum: ROC 20 + ROC 60 both positive and above EMA 200 (mirror for shorts) */
+function stratDualMom(D) {
+  const c = D.c, r20 = roc(c, 20), r60 = roc(c, 60), e200 = ema(c, 200), out = c.map(() => 0);
+  for (let i = 200; i < c.length; i++) {
+    if (r20[i] > 0 && r60[i] > 0 && c[i] > e200[i]) out[i] = 1;
+    else if (r20[i] < 0 && r60[i] < 0 && c[i] < e200[i]) out[i] = -1;
+  }
+  return out;
+}
+stratDualMom.raw = true;
+
+/* 35. MACD histogram momentum: rising positive histogram above EMA 200, exit when histogram flips */
+function stratMacdHist(D) {
+  const c = D.c, e12 = ema(c, 12), e26 = ema(c, 26);
+  const macd = e12.map((v, i) => v - e26[i]), sig = ema(macd, 9);
+  const hist = macd.map((v, i) => v - sig[i]), e200 = ema(c, 200), out = c.map(() => 0);
+  let pos = 0;
+  for (let i = 201; i < c.length; i++) {
+    if (pos === 1) { if (hist[i] < 0 || c[i] < e200[i] * 0.98) pos = 0; }
+    else if (pos === -1) { if (hist[i] > 0 || c[i] > e200[i] * 1.02) pos = 0; }
+    if (pos === 0) {
+      if (hist[i] > 0 && hist[i] > hist[i - 1] && c[i] > e200[i]) pos = 1;
+      else if (hist[i] < 0 && hist[i] < hist[i - 1] && c[i] < e200[i]) pos = -1;
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratMacdHist.raw = true;
+
+/* 36. Turtle System 2: 55-bar breakout entry, 20-bar opposite channel exit */
+function stratTurtle55(D) {
+  const { c, h, l } = D, H55 = mxx(h, 55), L55 = mnn(l, 55), H20 = mxx(h, 20), L20 = mnn(l, 20), out = c.map(() => 0);
+  let pos = 0;
+  for (let i = 56; i < c.length; i++) {
+    if (pos === 1) { if (c[i] < L20[i - 1]) pos = 0; }
+    else if (pos === -1) { if (c[i] > H20[i - 1]) pos = 0; }
+    if (pos === 0) {
+      if (c[i] > H55[i - 1]) pos = 1;
+      else if (c[i] < L55[i - 1]) pos = -1;
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+stratTurtle55.raw = true;
+
+/* ---------- 36 strategies + AI composite ---------- */
 const ST = {
   'AI Composite (EMA+MACD+RSI)': D => calc(D.c).map(x => x.s >= 2 ? 1 : x.s <= -2 ? -1 : 0),
 
@@ -360,7 +673,19 @@ const ST = {
       if (a[i] < b[i] && v < a[i]) return -1;
       return 0;
     });
-  }
+  },
+  '27 \u00b7 RSI 2 Connors (EMA 200)': stratRsi2,
+  '28 \u00b7 Bollinger Mean Reversion': stratBbRev,
+  '29 \u00b7 Donchian Breakout + ATR Trail': stratDonchianTrail,
+  '30 \u00b7 Supertrend + ADX Filter': stratStAdx,
+  '31 \u00b7 EMA 20/50 + EMA 200 Filter': stratEmaCross200,
+  '32 \u00b7 Bollinger Squeeze Breakout': stratSqueeze,
+  '33 \u00b7 VWAP Trend (20)': stratVwapTrend,
+  '34 \u00b7 Dual Momentum (ROC 20/60)': stratDualMom,
+  '35 \u00b7 MACD Histogram Momentum': stratMacdHist,
+  '36 \u00b7 Turtle 55/20 Breakout': stratTurtle55,
+  '37 \u00b7 NRC Breakout': ncrBreakout,
+  '38 \u00b7 WRC Failure': wrcFailure
 };
 
 const SN = Object.keys(ST);
@@ -393,15 +718,37 @@ const SDESC = {
   '23 \u00b7 VWAP Reversion 20': '20-period volume-weighted average price se price ka deviation. VWAP se 2 SD neeche = BUY, upar = SELL. Intraday mean reversion ke liye.',
   '24 \u00b7 Parabolic SAR': 'Price ke neeche SAR dots = uptrend, upar = downtrend. SAR flip hone par signal change hota hai; trailing stop ki tarah bhi use hota hai.',
   '25 \u00b7 Chaikin Money Flow 20': 'Volume ke saath buying/selling pressure. CMF +0.05 se upar = accumulation (BUY), -0.05 se neeche = distribution (SELL).',
-  '26 \u00b7 EMA 60/260 Trend': 'Slow institutional trend filter: EMA 60 > EMA 260 aur price EMA 60 ke upar = BUY; EMA 60 < EMA 260 aur price EMA 60 ke neeche = SELL. 260 EMA long-term trend batata hai (daily par ~1 saal, 1h par ~11 din), 60 EMA medium-term. Best 1h/4h/1d par.'
+  '26 \u00b7 EMA 60/260 Trend': 'Slow institutional trend filter: EMA 60 > EMA 260 aur price EMA 60 ke upar = BUY; EMA 60 < EMA 260 aur price EMA 60 ke neeche = SELL. 260 EMA long-term trend batata hai (daily par ~1 saal, 1h par ~11 din), 60 EMA medium-term. Best 1h/4h/1d par.',
+  '27 \u00b7 RSI 2 Connors (EMA 200)': 'Connors ki classic high-win-rate mean reversion: sirf EMA 200 ke upar (long-term uptrend) me RSI(2) 10 se neeche aane par BUY, aur RSI(2) 65+ ya EMA 200 break par exit. Downtrend me RSI(2) 90+ par SELL. Flat reh sakti hai jab setup na ho — best 15m/1h/4h par.',
+  '28 \u00b7 Bollinger Mean Reversion': 'Price lower Bollinger band (20, 2SD) ke neeche + RSI 38 se neeche = BUY (oversold bounce); upper band ke upar + RSI 62+ = SELL. Exit middle band par, 2xATR stop-loss, ya max 15 candles. Range-bound market ke liye — strong trend me stop hit ho sakta hai.',
+  '29 \u00b7 Donchian Breakout + ATR Trail': '20-candle high tootne par BUY (sirf EMA 200 ke upar), low tootne par SELL (EMA 200 ke neeche). Entry ke baad 2.5xATR trailing stop aur EMA 200 exit — trend ko pakad ke chalti hai, sideways me chhote losses.',
+  '30 \u00b7 Supertrend + ADX Filter': 'Supertrend (10, 3) flip par entry, lekin sirf tab jab ADX(14) 22 se upar ho (strong trend). Flip hone par exit; kamzor trend me flat rehti hai — false signals kam.',
+  '31 \u00b7 EMA 20/50 + EMA 200 Filter': 'EMA 20/50 cross ka classic trend signal, lekin EMA 200 ke saath filter: BUY sirf tab jab EMA 20 > EMA 50 aur price EMA 200 ke upar ho; SELL sirf jab EMA 20 < EMA 50 aur price EMA 200 ke neeche ho. Warna flat. Counter-trend whipsaw kam karta hai — best 4h/1d par.',
+  '32 \u00b7 Bollinger Squeeze Breakout': 'Jab Bollinger band width (volatility) apne 50-bar average se 20% se zyada sikud jaye, phir uske baad upper band ke upar bullish close = BUY, lower band ke neeche = SELL. Exit mid-band ya 2xATR trail. Squeeze ke baad bade moves pakadti hai.',
+  '33 \u00b7 VWAP Trend (20)': '20-period rolling VWAP ke upar do lagatar close + EMA 20 > EMA 50 + bullish candle + ADX 20 se upar = BUY; VWAP ke neeche do close + EMA 20 < EMA 50 + bearish candle = SELL. VWAP ya EMA 20/50 cross par exit. ADX filter ke saath intraday trend-following — sideways whipsaw kam.',
+  '34 \u00b7 Dual Momentum (ROC 20/60)': 'Dono timeframes ka momentum ek saath positive ho (20 aur 60 candle ROC > 0) aur price EMA 200 ke upar = BUY; dono negative aur price EMA 200 ke neeche = SELL; warna flat. Strong trend confirmation, kam whipsaw.',
+  '35 \u00b7 MACD Histogram Momentum': 'MACD histogram positive aur badh raha ho + price EMA 200 ke upar = BUY; histogram negative aur gir raha ho + price EMA 200 ke neeche = SELL. Histogram flip hone ya EMA 200 break par exit. Momentum acceleration pakadti hai.',
+  '36 \u00b7 Turtle 55/20 Breakout': 'Classic Turtle System 2: 55-candle high tootne par BUY, 55-candle low tootne par SELL; exit opposite 20-candle channel par. Bahut slow, bade trends ke liye — best 4h/1d par, jyada patience chahiye.',
+  '37 \u00b7 NRC Breakout': 'NRC (narrow range consolidation) breakout: mother candle jiske andar agle 3–6 candles ka 70–80%+ body/range simat jaye — ye energy storage zone hai, iske andar trade nahi karte. Confirmation ke baad mother candle ke high/low breakout par entry: high break + bullish close + volume surge = BUY, low break + bearish close + volume surge = SELL. Sirf trading timeframe use karein (koi MTF nahi). 1.5×ATR trail, NRC level invalidation; tight range ke breakout me pullback minimal hota hai.',
+  '38 \u00b7 WRC Failure': 'WRC (wide range consolidation) failure: 20-candle wide range jisme price dono taraf travel kar chuka hota hai (energy spent). 85–86% WRC breakouts fail hote hain — isliye failed breakout ko fade karte hain: upper range se upar poke karke close wapas range ke andar + bearish candle = SELL; lower range se neeche poke karke close wapas range ke andar + bullish candle = BUY. Confirmation mandatory; stop breakout extreme ke bahar (0.4×ATR), target range ka mid (50%), max 18 candles. Pullback tabhi trade karein jab breakout successful ho; range ke andar breakout trade nahi.'
 };
-const run = (n, D) => ff(ST[n](D).map(v => v || 0));
+const run = (n, D) => {
+  const f = ST[n];
+  const len = D && Array.isArray(D.c) ? D.c.length : 0;
+  if (!f) return new Array(len).fill(0);
+  const guard = ensureData(D);
+  if (guard) return guard;
+  const raw = f(D);
+  const sig = (Array.isArray(raw) ? raw : new Array(len).fill(0)).map(v => v > 0 ? 1 : v < 0 ? -1 : 0);
+  return f.raw ? sig : ff(sig);
+};
 const OHLC = k => ({
   o: k.map(x => x[1]), h: k.map(x => x[2]), l: k.map(x => x[3]),
   c: k.map(x => x[4]), v: k.map(x => x[5] || 0)
 });
 
 function bt(sg, c) {
+  if (!Array.isArray(sg) || !Array.isArray(c) || c.length < 2) return { ret: 0, n: 0, win: 0, dd: 0 };
   let eq = 1, pk = 1, dd = 0, n = 0, w = 0, tr = 1, pv = 0;
   for (let i = 61; i < c.length; i++) {
     const p = sg[i - 1] || 0;

@@ -51,6 +51,8 @@ function init() {
   bindScanner();
   bindPortfolio();
   bindChat();
+  if (typeof bindBrain === 'function') bindBrain();
+  if (typeof loadBrain === 'function') loadBrain();
   loadAIStatus();
   tickClock();
   renderSessions();
@@ -67,6 +69,9 @@ function init() {
   }, 45000);
   setInterval(tickClock, 1000);
   setInterval(renderSessions, 15000);
+  setInterval(() => {
+    if (!document.hidden && typeof loadBrain === 'function') loadBrain();
+  }, 60000);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;

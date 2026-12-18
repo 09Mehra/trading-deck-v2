@@ -17,6 +17,7 @@
 <header>
   <h1>Trading Command Deck</h1>
   <div class="hright">
+    <a class="btn ghost sm" href="/transcribe" target="_blank" rel="noopener" title="Video daalo, text pao (local Whisper)">🎬 Video → Text</a>
     <span class="pill" id="aiBadge" title="AI provider status">AI</span>
     <span class="live" id="livePill"><i></i><span id="st">LIVE</span></span>
     <span class="mut mono" id="clock"></span>
@@ -81,14 +82,15 @@
           <div class="symline">
             <span id="symLbl" class="mut"></span>
             <select id="tf" class="inp" title="Timeframe">
-              <option>15m</option><option selected>1h</option><option>4h</option><option>1d</option>
+              <option>5m</option><option>15m</option><option>30m</option><option selected>1h</option><option>4h</option><option>1d</option>
             </select>
           </div>
           <div id="sig">—</div>
           <div id="meter"><b id="mk" style="left:50%"></b></div>
           <div class="meter-lbl"><span>SELL</span><span>NEUTRAL</span><span>BUY</span></div>
           <div id="why" class="why"></div>
-          <button class="btn ghost sm tgbtn" id="sigTg" title="Ye signal Telegram par bhejo">\ud83d\udce4 Telegram</button>
+          <div id="brainSig" class="brainsig">🧠 Brain: memory load ho rahi hai…</div>
+          <button class="btn ghost sm tgbtn" id="sigTg" title="Ye signal Telegram par bhejo">📤 Telegram</button>
         </div>
         <div class="side-b">
           <h2>Multi-timeframe</h2>
@@ -107,12 +109,47 @@
   <!-- ================= strategy lab ================= -->
   <section class="wrap">
     <div class="p">
-      <div class="phead"><h2>Strategy Lab · 26 classic strategies + AI</h2><span class="mut">backtest + live vote</span></div>
+      <div class="phead"><h2>Strategy Lab · 38 strategies (Classic + Advanced + NRC/WRC) + AI Composite</h2><span class="mut">backtest + live vote</span></div>
       <div class="labtop">
         <button class="btn" id="lab">🔍 Live chart analyze karo</button>
         <span class="mut" id="labSym"></span>
       </div>
       <div id="labOut" class="labout"></div>
+    </div>
+  </section>
+
+  <!-- ================= AI Brain ================= -->
+  <section class="wrap" id="brainPanel">
+    <div class="p">
+      <div class="phead">
+        <h2>🧠 AI Brain <span class="sub">memory · learning · strategy knowledge</span></h2>
+        <div class="brain-actions">
+          <span class="mut" id="brainUpdated"></span>
+          <button class="btn ghost sm" id="brainRefresh" title="Pending signals ko latest candles se evaluate karo">↻ Refresh / Evaluate</button>
+        </div>
+      </div>
+      <div class="brain-stats" id="brainStats"><div class="mut">Brain load ho raha hai…</div></div>
+      <div class="brain-grid">
+        <div class="brain-col">
+          <h3>📈 Signal Memory <span class="sub">AI signal ka track record — result candles se auto-evaluate hota hai</span></h3>
+          <div class="brain-recent" id="brainSignals"></div>
+        </div>
+        <div class="brain-col">
+          <h3>📚 Knowledge Base <span class="sub">strategy notes & video transcripts</span></h3>
+          <div class="brain-add">
+            <input class="inp" id="bkTitle" placeholder="Title (e.g., Order Flow Strategy)">
+            <input class="inp" id="bkTags" placeholder="Tags (optional: orderflow, nifty, vwap)">
+            <textarea class="inp" id="bkText" rows="3" placeholder="Strategy rules / notes paste karo…"></textarea>
+            <div class="brain-add-row">
+              <button class="btn sm" id="bkAdd">+ Note add karo</button>
+              <label class="btn ghost sm" for="bkFile">📄 .txt / .md upload</label>
+              <input type="file" id="bkFile" accept=".txt,.md,.csv,.json" hidden>
+            </div>
+          </div>
+          <div id="brainDocs" class="brain-docs"></div>
+        </div>
+      </div>
+      <p class="hint">🧠 Brain har AI signal, uska result aur aapke strategy notes/transcripts locally yaad rakhta hai (<code>brain.db</code>). BUY/SELL signal ka outcome automatic candles se evaluate hota hai; win rate aur matched rules AI signal me dikhte hain aur AI chat bhi ye memory use karta hai. 🎬 Video → Text ke transcripts bhi yahan automatically save hote hain.</p>
     </div>
   </section>
 
@@ -258,7 +295,6 @@
     <span id="voiceStatus" class="mut" style="font-size:11px; margin-left:8px;">Tap to speak</span>
   </div>
 </div>
-</div>
 
 <script>
 if (location.protocol === 'file:') {
@@ -274,6 +310,7 @@ if (location.protocol === 'file:') {
 <script src="/chart.js"></script>
 <script src="/chat.js"></script>
 <script src="/globe.js"></script>
+<script src="/brain.js"></script>
 <script src="/boot.js"></script>
 </body>
 </html>
