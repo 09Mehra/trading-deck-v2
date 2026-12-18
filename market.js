@@ -270,7 +270,7 @@ function renderDepth(d) {
 
 /* ---------------------------------------------------------------- news ---- */
 let newsCat = 'all', newsBusy = false;
-async function loadNews() {
+async function loadNews(force) {
   if (newsBusy) return;
   newsBusy = true;
   const box = $('newsW');
@@ -278,7 +278,7 @@ async function loadNews() {
     box.innerHTML = '<div class="mut empty" style="padding:10px 8px">News load ho rahi hai\u2026</div>';
   }
   try {
-    const r = await fetch('/api/news?cat=' + newsCat + '&limit=60', { cache: 'no-store' });
+    const r = await fetch('/api/news?cat=' + newsCat + '&limit=60' + (force ? '&force=1' : ''), { cache: 'no-store' });
     const j = await r.json();
     if (!r.ok || j.error) throw new Error((j && j.error) || ('HTTP ' + r.status));
     renderNews(j.items || []);
@@ -326,7 +326,7 @@ function bindNews() {
     $('newsTabs').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     loadNews();
   });
-  $('newsRefresh').onclick = () => loadNews();
+  $('newsRefresh').onclick = () => loadNews(true);
 }
 
 function bindMarket() {

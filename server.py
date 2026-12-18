@@ -3,24 +3,36 @@
 Run:  python server.py   (ya run.bat par double-click)
 Opens: http://127.0.0.1:5000
 """
+import base64
+import hashlib
+import hmac
 import html
 import json
 import os
 import re
 import socket
+import struct
+import subprocess
+import threading
 import time
+import uuid
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from urllib.parse import quote
 
 import pandas as pd
 import requests
 import yfinance as yf
 from flask import Flask, jsonify, request, send_from_directory
 
+import brain
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__)
+# Video -> Text uploads (local only): allow badi video files
+app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024 * 1024
 
 # ---------------------------------------------------------------------------
 # Config
@@ -67,7 +79,8 @@ def key_ok(k):
 # Market data: Delta Exchange (crypto perps) + Yahoo Finance (forex / gold)
 # ---------------------------------------------------------------------------
 DELTA = 'https://api.india.delta.exchange'
-DTF = {'15m': ('15m', 900), '1h': ('1h', 3600), '4h': ('4h', 14400), '1d': ('1d', 86400)}
+DTF = {'5m': ('5m', 300), '15m': ('15m', 900), '30m': ('30m', 1800), '1h': ('1h', 3600),
+       '4h': ('4h', 14400), '1d': ('1d', 86400)}
 DSYM = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'BNBUSD']
 FX = {'EUR/USD': 'EURUSD=X', 'GBP/USD': 'GBPUSD=X', 'USD/JPY': 'USDJPY=X', 'AUD/USD': 'AUDUSD=X',
       'USD/INR': 'USDINR=X', 'Gold': 'GC=F'}
@@ -108,9 +121,262 @@ UA = {'User-Agent': 'Mozilla/5.0 (TradingDeck local dashboard)'}
 # candle cache: (src, sym, tf, limit) -> (saved_at, rows)
 CANDLE_CACHE = {}
 # TTL: delta=20s, fx=60s, india=30s (reduced for fresher prices)
-CANDLE_TTL = {'delta': 20, 'fx': 60, 'in': 30}
+CANDLE_TTL = {'delta': 20, 'fx': 60, 'in': 30, 'angel': 30}
 
-PRICE_CACHE = {'t': 0, 'd': {}, 'ft': 0, 'fd': {}, 'it': 0, 'id': {}, 'funding': {}}
+# ---------------------------------------------------------------------------
+# Angel One SmartAPI (live NSE/BSE data + order placement ready)
+# Config: config.json me angel_api_key, angel_client_id, angel_password, angel_totp daalein
+# ---------------------------------------------------------------------------
+ANGEL = {
+    'base': 'https://apiconnect.angelone.in',
+    'api_key': get_key('angel_api_key', 'ANGEL_API_KEY'),
+    'client_id': get_key('angel_client_id', 'ANGEL_CLIENT_ID'),
+    'password': get_key('angel_password', 'ANGEL_PASSWORD'),
+    'totp_secret': get_key('angel_totp', 'ANGEL_TOTP'),
+    'token': None,
+    'token_expiry': 0,
+    'symbol_tokens': {},   # 'SYMBOL:EXCHANGE' -> token string
+}
+ANGEL_LOGIN_DONE = False
+
+# Angel One interval names
+ANGEL_INTERVAL = {
+    '1m': 'ONE_MINUTE',
+    '5m': 'FIVE_MINUTE',
+    '15m': 'FIFTEEN_MINUTE',
+    '30m': 'THIRTY_MINUTE',
+    '1h': 'ONE_HOUR',
+    '4h': 'FOUR_HOUR',
+    '1d': 'ONE_DAY',
+}
+
+# Common NSE equity symbol -> Angel One symbol token (fallback cache, may change)
+ANGEL_TOKENS_FALLBACK = {
+    'NIFTY 50': ('25', 'NSE'), 'BANK NIFTY': ('26', 'NSE'), 'SENSEX': ('1', 'BSE'),
+    'RELIANCE': ('2885', 'NSE'), 'TCS': ('11536', 'NSE'), 'HDFC BANK': ('1333', 'NSE'),
+    'INFY': ('1594', 'NSE'), 'ICICI BANK': ('4963', 'NSE'), 'SBIN': ('7727', 'NSE'),
+    'ITC': ('16603', 'NSE'),
+}
+
+def _angel_totp(secret):
+    """TOTP code using only stdlib (base32 secret -> 6-digit code).
+    Accepts raw base32 secret OR otpauth URL containing ?secret=..."""
+    try:
+        secret = (secret or '').strip()
+        # If it's an otpauth URL, extract the secret query param
+        if 'secret=' in secret:
+            import urllib.parse as _urlparse
+            parsed = _urlparse.urlparse(secret)
+            qs = _urlparse.parse_qs(parsed.query)
+            secret = (qs.get('secret', [''])[0] or '').strip()
+        secret = secret.upper()
+        missing = len(secret) % 8
+        if missing:
+            secret += '=' * (8 - missing)
+        key = base64.b32decode(secret)
+        counter = struct.pack('>Q', int(time.time()) // 30)
+        h = hmac.new(key, counter, hashlib.sha1).digest()
+        offset = h[-1] & 0x0F
+        truncated = ((h[offset] & 0x7F) << 24 | (h[offset + 1] & 0xFF) << 16 |
+                     (h[offset + 2] & 0xFF) << 8 | (h[offset + 3] & 0xFF))
+        return f'{truncated % 1000000:06d}'
+    except Exception as e:
+        print('Angel TOTP error:', e)
+        return ''
+
+
+def _angel_headers(jwt, content_type='application/json'):
+    return {
+        'Authorization': 'Bearer ' + jwt,
+        'Content-Type': content_type,
+        'Accept': 'application/json',
+        'X-UserType': 'USER',
+        'X-SourceID': 'WEB',
+        'X-ClientLocalIP': '127.0.0.1',
+        'X-ClientPublicIP': lan_ip(),
+        'X-MACAddress': '00-00-00-00-00-00',
+        'X-PrivateKey': ANGEL['api_key'] or '',
+    }
+
+
+def angel_login():
+    """Angel One SmartAPI login -> cache JWT token."""
+    global ANGEL_LOGIN_DONE
+    if not ANGEL['api_key'] or not ANGEL['client_id'] or not ANGEL['password']:
+        return None
+    now = time.time()
+    if ANGEL['token'] and now < ANGEL['token_expiry'] - 60:
+        return ANGEL['token']
+    try:
+        payload = {'clientcode': ANGEL['client_id'], 'password': ANGEL['password']}
+        if ANGEL['totp_secret']:
+            payload['totp'] = _angel_totp(ANGEL['totp_secret'])
+        r = requests.post(ANGEL['base'] + '/rest/auth/angelbroking/user/v1/loginByPassword',
+                          json=payload,
+                          headers={'Content-Type': 'application/json', 'Accept': 'application/json',
+                                   'X-PrivateKey': ANGEL['api_key'] or '',
+                                   'X-UserType': 'USER', 'X-SourceID': 'WEB',
+                                   'X-ClientLocalIP': '127.0.0.1',
+                                   'X-ClientPublicIP': lan_ip(),
+                                   'X-MACAddress': '00-00-00-00-00-00'},
+                          timeout=20)
+        j = r.json()
+        if j.get('status') and j.get('data'):
+            tok = j['data'].get('jwtToken') or j['data'].get('access_token')
+            if tok:
+                ANGEL['token'] = tok
+                ANGEL['token_expiry'] = now + 22 * 3600
+                ANGEL_LOGIN_DONE = True
+                print('Angel One SmartAPI login successful')
+                return tok
+        print('Angel One login failed:', j.get('message') or j)
+        return None
+    except Exception as e:
+        print('Angel One login error:', e)
+        return None
+
+
+def angel_symbol_token(symbol, exchange='NSE'):
+    """Trading symbol -> Angel One symbol token (cached). Falls back to hardcoded map."""
+    key = f'{symbol}:{exchange}'
+    if key in ANGEL['symbol_tokens']:
+        return ANGEL['symbol_tokens'][key]
+    # fallback hardcoded
+    if symbol in ANGEL_TOKENS_FALLBACK:
+        tok, ex = ANGEL_TOKENS_FALLBACK[symbol]
+        if ex == exchange:
+            ANGEL['symbol_tokens'][key] = tok
+            return tok
+    jwt = angel_login()
+    if not jwt:
+        return None
+    try:
+        r = requests.get(ANGEL['base'] + '/rest/secure/angelbroking/market/v1/searchScrip',
+                         params={'exchange': exchange, 'searchscrip': symbol},
+                         headers=_angel_headers(jwt), timeout=15)
+        j = r.json()
+        if j.get('status') and j.get('data'):
+            for item in j['data']:
+                if (item.get('symbol') == symbol or item.get('trading_symbol') == symbol
+                        or item.get('name') == symbol):
+                    tok = item.get('token') or item.get('symboltoken')
+                    if tok:
+                        ANGEL['symbol_tokens'][key] = str(tok)
+                        return str(tok)
+            if j['data']:
+                tok = j['data'][0].get('token') or j['data'][0].get('symboltoken')
+                if tok:
+                    ANGEL['symbol_tokens'][key] = str(tok)
+                    return str(tok)
+    except Exception as e:
+        print('Angel search scrip error:', e)
+    return None
+
+
+def angel_get_candles(symbol, tf, lim):
+    """Angel One historical candles -> [[ms, o, h, l, c, v], ...]"""
+    jwt = angel_login()
+    if not jwt:
+        raise Exception('Angel One login nahi hua — config.json me API keys check karein')
+    tok = angel_symbol_token(symbol, 'NSE')
+    exch = 'NSE'
+    if not tok:
+        tok = angel_symbol_token(symbol, 'BSE')
+        exch = 'BSE' if tok else 'NSE'
+    if not tok:
+        if symbol in ANGEL_TOKENS_FALLBACK:
+            tok, exch = ANGEL_TOKENS_FALLBACK[symbol]
+        else:
+            raise Exception(f'{symbol} ka Angel One symbol token nahi mila')
+    interval = ANGEL_INTERVAL.get(tf, 'ONE_HOUR')
+    now = datetime.now()
+    if tf == '1m':
+        from_dt = now - timedelta(days=1)
+    elif tf in ('5m', '15m', '30m'):
+        from_dt = now - timedelta(days=5)
+    elif tf == '1h':
+        from_dt = now - timedelta(days=30)
+    elif tf == '4h':
+        from_dt = now - timedelta(days=90)
+    else:
+        from_dt = now - timedelta(days=365)
+    fmt = '%Y-%m-%d %H:%M'
+    payload = {
+        'exchange': exch,
+        'symboltoken': tok,
+        'interval': interval,
+        'fromdate': from_dt.strftime(fmt),
+        'todate': now.strftime(fmt),
+    }
+    r = requests.get(ANGEL['base'] + '/rest/secure/angelbroking/market/v1/candle',
+                     params=payload, headers=_angel_headers(jwt), timeout=20)
+    j = r.json()
+    if not j.get('status'):
+        raise Exception('Angel One candle error: ' + str(j.get('message') or j))
+    rows = j.get('data') or []
+    data = []
+    for c in rows:
+        try:
+            ts = c[0]
+            if isinstance(ts, (int, float)):
+                ms = int(ts)
+            else:
+                ms = int(datetime.strptime(str(ts), fmt).timestamp() * 1000)
+            data.append([ms, float(c[1]), float(c[2]), float(c[3]), float(c[4]),
+                         float(c[5] or 0)])
+        except Exception:
+            continue
+    data.sort(key=lambda x: x[0])
+    return data[-lim:]
+
+
+def angel_get_quote(symbol, exchange='NSE'):
+    """Angel One live quote -> {p, ch, chp} or None."""
+    jwt = angel_login()
+    if not jwt:
+        return None
+    tok = angel_symbol_token(symbol, exchange)
+    if not tok:
+        return None
+    try:
+        r = requests.get(ANGEL['base'] + '/rest/secure/angelbroking/market/v1/quote',
+                         params={'mode': 'CMP', 'exchangeTokens': f'{exchange}:{tok}'},
+                         headers=_angel_headers(jwt), timeout=15)
+        j = r.json()
+        if j.get('status') and j.get('data'):
+            for item in j['data']:
+                if str(item.get('symboltoken')) == str(tok):
+                    return {'p': float(item.get('ltp') or 0),
+                            'ch': float(item.get('net_change') or 0),
+                            'chp': float(item.get('percent_change') or 0)}
+    except Exception as e:
+        print('Angel quote error:', e)
+    return None
+
+
+def refresh_angel_prices():
+    """Angel One live prices for India symbols. Cached ~30s."""
+    now = time.time()
+    if now - PRICE_CACHE.get('at', 0) <= 30 and PRICE_CACHE.get('ad'):
+        return
+    if not (ANGEL['api_key'] and ANGEL['client_id'] and ANGEL['password']):
+        PRICE_CACHE['at'] = now
+        return
+    jwt = angel_login()
+    if not jwt:
+        PRICE_CACHE['at'] = now
+        return
+    out = {}
+    for name in INDIA:
+        q = angel_get_quote(name, 'NSE')
+        if q and q['p']:
+            out[name] = {'p': q['p'], 'ch': q.get('chp', 0)}
+    PRICE_CACHE['ad'] = out
+    PRICE_CACHE['at'] = now
+
+
+PRICE_CACHE = {'t': 0, 'd': {}, 'ft': 0, 'fd': {}, 'it': 0, 'id': {}, 'funding': {},
+               'at': 0, 'ad': {}}
 MISC_CACHE = {'gm': None}
 
 
@@ -125,12 +391,229 @@ def index():
 
 # only these front-end assets are ever served (config.json etc. stay private)
 ASSETS = ('style.css', 'core.js', 'app.js', 'desk.js', 'market.js', 'scanner.js', 'portfolio.js',
-          'chart.js', 'chat.js', 'globe.js', 'boot.js')
+          'chart.js', 'chat.js', 'globe.js', 'brain.js', 'boot.js')
 
 
 @app.route('/<any(' + ', '.join("'%s'" % a for a in ASSETS) + '):name>')
 def assets(name):
     return send_from_directory(BASE, name)
+
+
+@app.errorhandler(413)
+def too_large(e):
+    return jsonify({'error': 'File bahut badi hai (max 8 GB). Chhoti file ya audio-only version try karein.'}), 413
+
+
+# ---------------------------------------------------------------------------
+# Video / Audio -> Text  (local faster-whisper, .venv-transcribe)
+# ---------------------------------------------------------------------------
+TRANS_PY = os.path.join(BASE, '.venv-transcribe', 'Scripts', 'python.exe')
+TRANS_WORKER = os.path.join(BASE, 'transcribe_worker.py')
+TRANS_MODEL_DIR = os.path.join(BASE, '.whisper-models')
+TRANS_JOBS_DIR = os.path.join(BASE, 'transcribe_jobs')
+TRANS_MODELS = ('small', 'medium', 'turbo')
+TRANS_EXTS = ('.mp4', '.mkv', '.mov', '.webm', '.avi', '.m4v', '.ts', '.mts', '.mpg', '.mpeg', '.wmv', '.flv', '.3gp',
+              '.mp3', '.wav', '.m4a', '.aac', '.ogg', '.oga', '.flac', '.opus', '.wma', '.amr')
+TRANS_JOBS = {}
+TRANS_LOCK = threading.Lock()
+
+
+def _trans_tail(path, limit=600):
+    try:
+        with open(path, 'rb') as f:
+            return f.read().decode('utf-8', 'replace').strip()[-limit:]
+    except Exception:
+        return ''
+
+
+def _trans_state(job):
+    # Worker state.json ko atomically replace karta hai; Windows par file
+    # replace ke waqt read adhoori/empty ho sakti hai ? thoda retry karein.
+    for attempt in range(4):
+        try:
+            with open(job['state_path'], encoding='utf-8') as f:
+                st = json.load(f)
+            if isinstance(st, dict):
+                return st
+        except FileNotFoundError:
+            return {}
+        except Exception:
+            pass
+        time.sleep(0.03 * (attempt + 1))
+    return {}
+
+
+@app.route('/transcribe')
+def transcribe_page():
+    return send_from_directory(BASE, 'transcribe.html')
+
+
+@app.route('/api/transcribe/info')
+def transcribe_info():
+    ready = os.path.exists(TRANS_PY) and os.path.exists(TRANS_WORKER)
+    return jsonify({'ok': True, 'ready': ready, 'models': list(TRANS_MODELS),
+                    'engine': 'faster-whisper (local)' if ready else None})
+
+
+@app.route('/api/transcribe', methods=['POST'])
+def transcribe_start():
+    if not (os.path.exists(TRANS_PY) and os.path.exists(TRANS_WORKER)):
+        return jsonify({'error': 'Transcription engine setup nahi hai (.venv-transcribe missing).'}), 503
+    f = request.files.get('file')
+    if f is None or not (f.filename or '').strip():
+        return jsonify({'error': 'Koi video/audio file nahi mili.'}), 400
+    orig = os.path.basename(f.filename)
+    ext = os.path.splitext(orig)[1].lower()
+    if ext not in TRANS_EXTS:
+        return jsonify({'error': 'Ye file type support nahi hai. Video (mp4, mkv, mov, webm) ya audio (mp3, wav, m4a) daalein.'}), 400
+    model = (request.form.get('model') or 'medium').strip().lower()
+    if model not in TRANS_MODELS:
+        model = 'medium'
+    language = (request.form.get('language') or 'auto').strip().lower()
+    if language not in ('auto', 'hi', 'en'):
+        language = 'auto'
+    job_id = uuid.uuid4().hex[:12]
+    jdir = os.path.join(TRANS_JOBS_DIR, job_id)
+    os.makedirs(jdir, exist_ok=True)
+    in_path = os.path.join(jdir, 'input' + ext)
+    try:
+        f.save(in_path)
+    except Exception as e:
+        return jsonify({'error': 'File save nahi ho payi: ' + str(e)}), 500
+    size = os.path.getsize(in_path) if os.path.exists(in_path) else 0
+    if size <= 0:
+        return jsonify({'error': 'File khaali hai.'}), 400
+    state_path = os.path.join(jdir, 'state.json')
+    txt_path = os.path.join(jdir, 'transcript.txt')
+    err_path = os.path.join(jdir, 'stderr.log')
+    cmd = [TRANS_PY, TRANS_WORKER, '--input', in_path, '--out', state_path, '--txt', txt_path,
+           '--model', model, '--language', language, '--model-dir', TRANS_MODEL_DIR, '--device', 'auto']
+    flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+    try:
+        errf = open(err_path, 'wb')
+        proc = subprocess.Popen(cmd, cwd=BASE, stdout=errf, stderr=subprocess.STDOUT, creationflags=flags)
+        errf.close()
+    except Exception as e:
+        return jsonify({'error': 'Transcription shuru nahi ho payi: ' + str(e)}), 500
+    job = {'job_id': job_id, 'dir': jdir, 'input': in_path, 'state_path': state_path, 'txt_path': txt_path,
+           'stderr_path': err_path, 'proc': proc, 'filename': orig, 'model': model, 'started': time.time(),
+           'cancelled': False, 'size': size}
+    with TRANS_LOCK:
+        TRANS_JOBS[job_id] = job
+    print('[transcribe] start %s %s (%.1f MB) model=%s lang=%s' % (job_id, orig, size / 1048576.0, model, language))
+    return jsonify({'ok': True, 'job_id': job_id, 'filename': orig, 'size': size})
+
+
+@app.route('/api/transcribe/status/<job_id>')
+def transcribe_status(job_id):
+    with TRANS_LOCK:
+        job = TRANS_JOBS.get(job_id)
+    if not job:
+        return jsonify({'error': 'Job nahi mila (server restart hua ho sakta hai).'}), 404
+    st = _trans_state(job)
+    status = st.get('status') or 'loading'
+    error = st.get('error')
+    rc = job['proc'].poll()
+    if rc is not None and status not in ('done', 'error'):
+        if job.get('cancelled'):
+            status = 'cancelled'
+            error = 'Cancel kar diya gaya.'
+        else:
+            status = 'error'
+            tail = _trans_tail(job['stderr_path'])
+            error = ('Transcription process band ho gaya (code %s).' % rc) + ((' ' + tail) if tail else '')
+    if status == 'error' and not error:
+        error = _trans_tail(job['stderr_path']) or 'Transcription fail ho gayi.'
+    if status in ('done', 'error'):
+        # Kaam khatam/ fail hote hi bhaari upload delete karo (local disk saaf rakhein).
+        try:
+            if os.path.exists(job['input']):
+                os.remove(job['input'])
+        except Exception:
+            pass
+    if status == 'done':
+        save_text = None
+        with TRANS_LOCK:
+            if not job.get('brain_saved'):
+                job['brain_saved'] = True
+                try:
+                    txt = ''
+                    if os.path.exists(job['txt_path']):
+                        with open(job['txt_path'], encoding='utf-8') as f:
+                            txt = f.read()
+                    if not txt.strip():
+                        txt = '\n'.join(str(s.get('text', '')) for s in (st.get('segments') or []))
+                    if txt.strip():
+                        save_text = txt
+                except Exception as e:
+                    print('[brain] transcript read error:', e)
+        if save_text:
+            try:
+                doc = brain.add_knowledge(title=job['filename'], text=save_text, source='video', tags='video transcript')
+                print('[brain] transcript saved to knowledge:', job['filename'], 'chunks=', doc.get('chunks'))
+            except Exception as e:
+                print('[brain] transcript save error:', e)
+    return jsonify({
+        'ok': True, 'job_id': job_id, 'status': status,
+        'progress': st.get('progress', 0), 'segments': st.get('segments', []),
+        'language': st.get('language'), 'language_probability': st.get('language_probability'),
+        'duration': st.get('duration', 0), 'message': st.get('message', ''),
+        'error': error, 'filename': job['filename'], 'model': job['model'],
+        'elapsed': round(time.time() - job['started'], 1),
+        'brain_saved': bool(job.get('brain_saved')),
+    })
+
+
+@app.route('/api/transcribe/cancel/<job_id>', methods=['POST'])
+def transcribe_cancel(job_id):
+    with TRANS_LOCK:
+        job = TRANS_JOBS.get(job_id)
+    if not job:
+        return jsonify({'error': 'Job nahi mila.'}), 404
+    job['cancelled'] = True
+    p = job['proc']
+    if p.poll() is None:
+        try:
+            p.terminate()
+            try:
+                p.wait(timeout=3)
+            except Exception:
+                p.kill()
+        except Exception:
+            pass
+    try:
+        if os.path.exists(job['input']):
+            os.remove(job['input'])
+    except Exception:
+        pass
+    return jsonify({'ok': True})
+
+
+@app.route('/api/transcribe/download/<job_id>')
+def transcribe_download(job_id):
+    with TRANS_LOCK:
+        job = TRANS_JOBS.get(job_id)
+    if not job:
+        return jsonify({'error': 'Job nahi mila.'}), 404
+    st = _trans_state(job)
+    if st.get('status') != 'done':
+        return jsonify({'error': 'Transcript abhi taiyaar nahi hai.'}), 400
+    segs = st.get('segments') or []
+    with_ts = request.args.get('timestamps', '0') in ('1', 'true', 'yes')
+
+    def _fmt(sec):
+        sec = int(max(0, float(sec or 0)))
+        return '%02d:%02d:%02d' % (sec // 3600, (sec % 3600) // 60, sec % 60)
+
+    if with_ts:
+        text = '\n'.join('[%s] %s' % (_fmt(s.get('start', 0)), s.get('text', '')) for s in segs)
+    else:
+        text = '\n'.join(str(s.get('text', '')) for s in segs)
+    text = text + ('\n' if text else '')
+    name = (os.path.splitext(job['filename'])[0] or 'transcript') + '.txt'
+    resp = app.response_class(text, mimetype='text/plain; charset=utf-8')
+    resp.headers['Content-Disposition'] = "attachment; filename=\"transcript.txt\"; filename*=UTF-8''" + quote(name)
+    return resp
 
 
 @app.after_request
@@ -154,7 +637,7 @@ def candles():
 
     if tf not in DTF and tf not in INDIA_TF:
         return jsonify({'error': 'Timeframe galat hai (15m, 1h, 4h, 1d, 5m, 30m me se ek)'}), 400
-    if src not in ('delta', 'fx', 'in'):
+    if src not in ('delta', 'fx', 'in', 'angel'):
         return jsonify({'error': 'Data source galat hai'}), 400
     if src == 'delta' and sym not in DSYM:
         return jsonify({'error': f'{sym} Delta Exchange par supported nahi hai'}), 400
@@ -165,6 +648,10 @@ def candles():
         return jsonify({'error': f'{sym} India symbols me se ek chunein (NIFTY, BANK NIFTY, SENSEX, RELIANCE etc.)'}), 400
     if src == 'in' and tf not in INDIA_TF:
         return jsonify({'error': 'India timeframe galat hai (5m, 15m, 30m, 1h, 4h, 1d me se ek)'}), 400
+    if src == 'angel' and sym not in INDIA:
+        return jsonify({'error': f'{sym} Angel One ke liye India symbol chunein (NIFTY 50, BANK NIFTY, SENSEX, RELIANCE etc.)'}), 400
+    if src == 'angel' and tf not in INDIA_TF:
+        return jsonify({'error': 'Angel One timeframe galat hai (5m, 15m, 30m, 1h, 4h, 1d me se ek)'}), 400
 
     ckey = (src, sym, tf, lim)
     hit = CANDLE_CACHE.get(ckey)
@@ -207,6 +694,13 @@ def candles():
                 raise Exception('Yahoo Finance se data nahi aaya')
             data = [[int(i.timestamp() * 1000), float(r.Open), float(r.High), float(r.Low),
                      float(r.Close), float(r.Volume)] for i, r in df.iterrows()]
+        elif src == 'angel':
+            try:
+                data = angel_get_candles(sym, tf, lim)
+            except Exception as e:
+                raise Exception('Angel One candles nahi aaye: ' + str(e))
+            if not data:
+                raise Exception('Angel One se candles khaali aayi')
         else:
             iv, per, rs = YTF[tf]
             tick = YAHOO[src][sym]
@@ -242,10 +736,53 @@ def candles():
         return jsonify({'error': str(e)}), 500
 
 
-def refresh_delta_prices():
-    now = time.time()
-    if now - PRICE_CACHE['t'] <= 3 and PRICE_CACHE['d']:
+PRICE_REFRESH_COND = threading.Condition()
+PRICE_REFRESHING = set()
+
+
+def _run_price_fetch(key, fn):
+    try:
+        fn()
+    except Exception as e:
+        print(key, 'prices error:', e)
+    finally:
+        with PRICE_REFRESH_COND:
+            PRICE_REFRESHING.discard(key)
+            PRICE_REFRESH_COND.notify_all()
+
+
+def _refresh_price_feed(key, ttl, time_key, cache_key, fn):
+    """Return cached prices immediately; refresh stale feeds in background.
+
+    First ever fetch (empty cache) blocks only until that feed has data;
+    /api/prices runs all feeds in parallel so cold start is not sequential.
+    Agar koi aur request pehle se fetch kar rahi hai aur cache khaali hai to
+    uske complete hone tak wait karo (empty response na jaye).
+    """
+    if time.time() - PRICE_CACHE.get(time_key, 0) <= ttl:
         return
+    with PRICE_REFRESH_COND:
+        if key in PRICE_REFRESHING:
+            if PRICE_CACHE.get(cache_key):
+                return
+            # Kisi aur feed ka notify bhi isi condition par aata hai ? apni
+            # feed khatam hone (ya timeout) tak loop me wait karo.
+            deadline = time.time() + 8.0
+            while key in PRICE_REFRESHING and not PRICE_CACHE.get(cache_key):
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    break
+                PRICE_REFRESH_COND.wait(timeout=remaining)
+            return
+        PRICE_REFRESHING.add(key)
+    if PRICE_CACHE.get(cache_key):
+        # Stale cache hai: purana data turant do, naya background me aayega.
+        threading.Thread(target=_run_price_fetch, args=(key, fn), daemon=True).start()
+    else:
+        _run_price_fetch(key, fn)
+
+
+def _fetch_delta_prices():
     try:
         r = requests.get(DELTA + '/v2/tickers', params={'contract_types': 'perpetual_futures'},
                          headers=_delta_headers(), timeout=10).json()
@@ -261,7 +798,7 @@ def refresh_delta_prices():
             try:
                 PRICE_CACHE['funding'][s] = {
                     'mark': float(t.get('mark_price') or p),
-                    'funding': float(t.get('funding_rate') or 0),      # percent per interval (usually 8h)
+                    'funding': float(t.get('funding_rate') or 0),
                     'oi': float(t.get('oi_value_usd') or 0),
                     'volume': float(t.get('turnover_usd') or 0),
                     'high': float(t.get('high') or p),
@@ -271,15 +808,15 @@ def refresh_delta_prices():
                 }
             except (TypeError, ValueError):
                 pass
-    except Exception as e:
-        print('Delta prices error:', e)
-    PRICE_CACHE['t'] = now
+    finally:
+        PRICE_CACHE['t'] = time.time()
 
 
-def refresh_fx_prices():
-    now = time.time()
-    if now - PRICE_CACHE['ft'] <= 15 and PRICE_CACHE['fd']:
-        return
+def refresh_delta_prices():
+    _refresh_price_feed('delta', 3, 't', 'd', _fetch_delta_prices)
+
+
+def _fetch_fx_prices():
     try:
         tk = list(FX.values())
         last = yf.download(tk, period='5d', interval='5m', progress=False, auto_adjust=False)['Close'].ffill().iloc[-1]
@@ -287,16 +824,15 @@ def refresh_fx_prices():
         for n, t in FX.items():
             if pd.notna(last.get(t)) and pd.notna(prev.get(t)):
                 PRICE_CACHE['fd'][n] = {'p': float(last[t]), 'ch': float((last[t] - prev[t]) / prev[t] * 100)}
-    except Exception as e:
-        print('Forex prices error:', e)
-    PRICE_CACHE['ft'] = now
+    finally:
+        PRICE_CACHE['ft'] = time.time()
 
 
-def refresh_india_prices():
-    """NSE/BSE quotes via Yahoo Finance (indices + large caps). Cached ~30s."""
-    now = time.time()
-    if now - PRICE_CACHE['it'] <= 30 and PRICE_CACHE['id']:
-        return
+def refresh_fx_prices():
+    _refresh_price_feed('fx', 15, 'ft', 'fd', _fetch_fx_prices)
+
+
+def _fetch_india_prices():
     try:
         tk = list(INDIA.values())
         last = yf.download(tk, period='5d', interval='5m', progress=False,
@@ -306,23 +842,64 @@ def refresh_india_prices():
         for n, t in INDIA.items():
             if pd.notna(last.get(t)) and pd.notna(prev.get(t)):
                 PRICE_CACHE['id'][n] = {'p': float(last[t]), 'ch': float((last[t] - prev[t]) / prev[t] * 100)}
-    except Exception as e:
-        print('India prices error:', e)
-    PRICE_CACHE['it'] = now
+    finally:
+        PRICE_CACHE['it'] = time.time()
+
+
+def refresh_india_prices():
+    _refresh_price_feed('in', 30, 'it', 'id', _fetch_india_prices)
+
+
+def _fetch_angel_prices():
+    try:
+        if not (ANGEL['api_key'] and ANGEL['client_id'] and ANGEL['password']):
+            return
+        jwt = angel_login()
+        if not jwt:
+            return
+        out = {}
+        for name in INDIA:
+            q = angel_get_quote(name, 'NSE')
+            if q and q['p']:
+                out[name] = {'p': q['p'], 'ch': q.get('chp', 0)}
+        PRICE_CACHE['ad'] = out
+    finally:
+        PRICE_CACHE['at'] = time.time()
+
+
+def refresh_angel_prices():
+    _refresh_price_feed('angel', 30, 'at', 'ad', _fetch_angel_prices)
 
 
 @app.route('/api/prices')
 def prices():
-    refresh_delta_prices()
-    refresh_fx_prices()
-    refresh_india_prices()
-    return jsonify({**PRICE_CACHE['d'], **PRICE_CACHE['fd'], **PRICE_CACHE['id']})
+    feeds = [refresh_delta_prices, refresh_fx_prices, refresh_india_prices, refresh_angel_prices]
+    with ThreadPoolExecutor(max_workers=len(feeds)) as ex:
+        list(ex.map(lambda f: f(), feeds))
+    return jsonify({**PRICE_CACHE['d'], **PRICE_CACHE['fd'], **PRICE_CACHE['id'],
+                    **PRICE_CACHE['ad']})
 
 
 @app.route('/api/funding')
 def funding():
     refresh_delta_prices()
     return jsonify(PRICE_CACHE['funding'])
+
+
+@app.route('/api/angel-check')
+def angel_status():
+    """Angel One config/login status for the frontend."""
+    configured = bool(ANGEL['api_key'] and ANGEL['client_id'] and ANGEL['password'])
+    logged_in = ANGEL_LOGIN_DONE and bool(ANGEL['token'])
+    hint = ''
+    if not configured:
+        hint = 'config.json me angel_api_key, angel_client_id, angel_password (aur angel_totp) daalein, phir server restart karein.'
+    elif not logged_in:
+        hint = 'API keys set hain lekin login nahi hua — /api/prices call karne par auto-login hoga.'
+    else:
+        hint = 'Angel One SmartAPI taiyar hai.'
+    return jsonify({'configured': configured, 'logged_in': logged_in,
+                    'hint': hint, 'symbols': list(INDIA.keys())})
 
 
 @app.route('/api/depth')
@@ -432,8 +1009,9 @@ def news():
         limit = max(5, min(int(request.args.get('limit', 60)), 120))
     except ValueError:
         limit = 60
+    force = str(request.args.get('force', '')).lower() in ('1', 'true', 'yes')
     now = time.time()
-    if not NEWS_CACHE['items'] or now - NEWS_CACHE['t'] > NEWS_TTL:
+    if not NEWS_CACHE['items'] or force or now - NEWS_CACHE['t'] > NEWS_TTL:
         fresh = []
         with ThreadPoolExecutor(max_workers=len(FEEDS)) as ex:
             for res in ex.map(_fetch_feed, FEEDS):
@@ -456,6 +1034,159 @@ def news():
 
 
 # ---------------------------------------------------------------------------
+# AI Brain: persistent memory (signals + outcomes + knowledge base)
+# ---------------------------------------------------------------------------
+_BRAIN_EVAL = {'running': False, 'last': 0.0}
+_BRAIN_EVAL_LOCK = threading.Lock()
+
+
+def _local_port():
+    try:
+        return int(os.environ.get('PORT') or CFG.get('port') or 5000)
+    except (TypeError, ValueError):
+        return 5000
+
+
+def _brain_fetch_candles(src, sym, tf, lim):
+    r = requests.get('http://127.0.0.1:%d/api/candles' % _local_port(),
+                     params={'src': src, 'sym': sym, 'tf': tf, 'limit': lim}, timeout=25)
+    try:
+        j = r.json()
+    except Exception:
+        j = {}
+    if r.status_code != 200 or not isinstance(j, list):
+        msg = j.get('error') if isinstance(j, dict) else None
+        raise Exception(msg or ('candles HTTP %s' % r.status_code))
+    return j
+
+
+def _brain_eval_worker():
+    try:
+        res = brain.evaluate_pending(_brain_fetch_candles, limit=12)
+        if res.get('evaluated'):
+            print('[brain] evaluated signals:', res.get('evaluated'))
+        if res.get('errors'):
+            print('[brain] eval errors:', res.get('errors')[:3])
+    except Exception as e:
+        print('[brain] eval error:', e)
+    finally:
+        with _BRAIN_EVAL_LOCK:
+            _BRAIN_EVAL['running'] = False
+            _BRAIN_EVAL['last'] = time.time()
+
+
+def _brain_eval_async(force=False):
+    with _BRAIN_EVAL_LOCK:
+        if _BRAIN_EVAL['running']:
+            return False
+        if not force and time.time() - _BRAIN_EVAL['last'] < 90:
+            return False
+        _BRAIN_EVAL['running'] = True
+    threading.Thread(target=_brain_eval_worker, daemon=True).start()
+    return True
+
+
+@app.route('/api/brain/signal', methods=['POST'])
+def brain_signal():
+    d = request.get_json(silent=True) or {}
+    try:
+        stored = brain.remember_signal(d)
+    except Exception as e:
+        print('[brain] remember_signal error:', e)
+        stored = {'stored': False, 'reason': str(e)}
+    try:
+        ins = brain.signal_insight(
+            sym=d.get('sym'), src=d.get('src'), tf=d.get('tf'), side=str(d.get('side') or '').upper(),
+            score=d.get('score'), mtf_buy=d.get('mtf_buy'), mtf_sell=d.get('mtf_sell'),
+            mtf_total=d.get('mtf_total'), price=d.get('price'))
+    except Exception as e:
+        print('[brain] insight error:', e)
+        ins = {'error': str(e)}
+    _brain_eval_async()
+    return jsonify({'ok': True, 'stored': bool(stored.get('stored')),
+                    'store_reason': stored.get('reason'), 'insight': ins})
+
+
+@app.route('/api/brain/summary')
+def brain_summary():
+    _brain_eval_async()
+    try:
+        s = brain.summary()
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    s['ok'] = True
+    s['evaluating'] = bool(_BRAIN_EVAL.get('running'))
+    return jsonify(s)
+
+
+@app.route('/api/brain/refresh', methods=['POST'])
+def brain_refresh():
+    try:
+        res = brain.evaluate_pending(_brain_fetch_candles, limit=20)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    s = brain.summary()
+    s.update({'ok': True, 'eval': res})
+    return jsonify(s)
+
+
+@app.route('/api/brain/knowledge', methods=['POST'])
+def brain_knowledge_add():
+    d = request.get_json(silent=True) or {}
+    title = str(d.get('title') or '').strip()
+    tags = str(d.get('tags') or '').strip()
+    text = str(d.get('text') or '')
+    source = str(d.get('source') or 'note').strip()[:40] or 'note'
+    if not text.strip():
+        return jsonify({'error': 'Text khaali hai.'}), 400
+    if len(text) > 2_500_000:
+        return jsonify({'error': 'Text bahut bada hai (max 2.5 MB).'}), 400
+    if not title:
+        title = next((ln.strip()[:80] for ln in text.splitlines() if ln.strip()), 'Untitled note')
+    try:
+        r = brain.add_knowledge(title=title, text=text, source=source, tags=tags)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 400
+    return jsonify({'ok': True, 'doc': r})
+
+
+@app.route('/api/brain/knowledge/<int:doc_id>', methods=['DELETE'])
+def brain_knowledge_delete(doc_id):
+    try:
+        ok = brain.delete_knowledge(doc_id)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    if not ok:
+        return jsonify({'error': 'Doc nahi mila.'}), 404
+    return jsonify({'ok': True})
+
+
+@app.route('/api/brain/knowledge/<int:doc_id>/toggle', methods=['POST'])
+def brain_knowledge_toggle(doc_id):
+    try:
+        new = brain.toggle_knowledge(doc_id)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    if new is None:
+        return jsonify({'error': 'Doc nahi mila.'}), 404
+    return jsonify({'ok': True, 'active': bool(new)})
+
+
+@app.route('/api/brain/search')
+def brain_search():
+    q = request.args.get('q', '')
+    try:
+        limit = max(1, min(int(request.args.get('limit', 6)), 12))
+    except ValueError:
+        limit = 6
+    try:
+        res = brain.search_knowledge(q, limit=limit, max_chars=600)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+    return jsonify({'ok': True, 'results': res})
+
+
+# ---------------------------------------------------------------------------
 # AI chat: Gemini / Anthropic / OpenAI-compatible / Ollama (local, free)
 # ---------------------------------------------------------------------------
 SYS = ("You are the AI assistant inside a personal trading dashboard called Trading Command Deck. "
@@ -471,13 +1202,16 @@ SYS = ("You are the AI assistant inside a personal trading dashboard called Trad
 
 def resolve_provider():
     prov = cfg_str('provider').lower()
-    if prov in ('gemini', 'anthropic', 'openai', 'ollama'):
+    if prov in ('gemini', 'deepseek', 'anthropic', 'openai', 'ollama'):
         return prov
     gk = get_key('gemini_api_key', 'GEMINI_API_KEY')
+    dk = get_key('deepseek_api_key', 'DEEPSEEK_API_KEY')
     ak = get_key('anthropic_api_key', 'ANTHROPIC_API_KEY')
     ok_ = get_key('openai_api_key', 'OPENAI_API_KEY')
     if key_ok(gk):
         return 'gemini'
+    if key_ok(dk):
+        return 'deepseek'
     if key_ok(ak):
         return 'anthropic'
     if key_ok(ok_):
@@ -508,11 +1242,16 @@ def gemini_model(key):
 def status():
     prov = resolve_provider()
     gk = get_key('gemini_api_key', 'GEMINI_API_KEY')
+    dk = get_key('deepseek_api_key', 'DEEPSEEK_API_KEY')
     ak = get_key('anthropic_api_key', 'ANTHROPIC_API_KEY')
     ok_ = get_key('openai_api_key', 'OPENAI_API_KEY')
     if prov == 'gemini':
         ready, model = key_ok(gk), (cfg_str('gemini_model') or 'auto (Flash)')
         hint = 'Free key: aistudio.google.com/apikey -> config.json me gemini_api_key'
+    elif prov == 'deepseek':
+        ready = key_ok(dk)
+        model = cfg_str('deepseek_model') or os.environ.get('DEEPSEEK_MODEL') or 'deepseek-chat'
+        hint = 'platform.deepseek.com se API key le kar config.json me deepseek_api_key daalein'
     elif prov == 'anthropic':
         ready, model = key_ok(ak), (cfg_str('model') or 'default')
         hint = 'console.anthropic.com se key le kar config.json me anthropic_api_key daalein'
@@ -562,6 +1301,30 @@ def _chat_gemini(gk, system, m):
         reason = cand.get('finishReason') or (j.get('promptFeedback') or {}).get('blockReason')
         reply = f'Jawab khaali aaya{f" ({reason})" if reason else ""}, sawaal thoda badal kar dobara try karein.'
     return jsonify({'reply': reply})
+
+
+def _chat_deepseek(dk, system, m):
+    if not key_ok(dk):
+        return jsonify({'error': 'DeepSeek key set nahi hai. config.json me deepseek_api_key daalein '
+                                 '(platform.deepseek.com se key banti hai), phir server restart karein.'}), 400
+    base = (cfg_str('deepseek_base_url') or os.environ.get('DEEPSEEK_BASE_URL') or 'https://api.deepseek.com').rstrip('/')
+    model = cfg_str('deepseek_model') or os.environ.get('DEEPSEEK_MODEL') or 'deepseek-chat'
+    msgs = [{'role': 'system', 'content': system}] + [{'role': x['role'], 'content': x['content']} for x in m]
+    r = requests.post(base + '/chat/completions',
+                      headers={'Authorization': 'Bearer ' + dk, 'Content-Type': 'application/json'},
+                      json={'model': model, 'messages': msgs, 'max_tokens': 1800, 'stream': False}, timeout=90)
+    try:
+        j = r.json()
+    except Exception:
+        j = {}
+    if r.status_code != 200:
+        err = j.get('error')
+        msg = err.get('message') if isinstance(err, dict) else (err or j.get('message') or ('error ' + str(r.status_code)))
+        if r.status_code == 402 and not msg:
+            msg = 'balance khatam hai (platform.deepseek.com par recharge karein)'
+        return jsonify({'error': f'DeepSeek ({model}): {msg}'}), 500
+    reply = (((j.get('choices') or [{}])[0].get('message') or {}).get('content') or '').strip()
+    return jsonify({'reply': reply or 'Jawab khaali aaya, dobara try karein.'})
 
 
 def _chat_anthropic(ak, system, m):
@@ -629,19 +1392,30 @@ def chat():
     m = m[-14:]
     if not m:
         return jsonify({'error': 'Message khaali hai.'}), 400
-    system = SYS + '\n\nLIVE CONTEXT (from dashboard, JSON):\n' + json.dumps(d.get('context', {}), ensure_ascii=False)
+    ctx = d.get('context', {})
+    system = SYS + '\n\nLIVE CONTEXT (from dashboard, JSON):\n' + json.dumps(ctx, ensure_ascii=False)
+    try:
+        bc = brain.chat_context(m[-1]['content'], sym=ctx.get('symbol') if isinstance(ctx, dict) else None,
+                                tf=ctx.get('timeframe') if isinstance(ctx, dict) else None)
+        system += ('\n\nBRAIN MEMORY (persistent local memory - past AI signal outcomes and the user\'s own '
+                   'strategy notes/transcripts; use it when relevant):\n' + json.dumps(bc, ensure_ascii=False))
+    except Exception as e:
+        print('[brain] chat context error:', e)
     gk = get_key('gemini_api_key', 'GEMINI_API_KEY')
+    dk = get_key('deepseek_api_key', 'DEEPSEEK_API_KEY')
     ak = get_key('anthropic_api_key', 'ANTHROPIC_API_KEY')
     ok_ = get_key('openai_api_key', 'OPENAI_API_KEY')
     prov = resolve_provider()
     try:
         if prov == 'gemini':
             return _chat_gemini(gk, system, m)
+        if prov == 'deepseek':
+            return _chat_deepseek(dk, system, m)
         if prov == 'anthropic':
             return _chat_anthropic(ak, system, m)
         if prov in ('openai', 'ollama'):
             return _chat_openai_like(prov, ok_, system, m)
-        return jsonify({'error': 'Unknown provider. config.json me gemini / anthropic / openai / ollama me se ek chunein.'}), 400
+        return jsonify({'error': 'Unknown provider. config.json me gemini / deepseek / anthropic / openai / ollama me se ek chunein.'}), 400
     except requests.Timeout:
         return jsonify({'error': 'AI ne time par jawab nahi diya (timeout). Dobara try karein.'}), 504
     except requests.RequestException as e:
@@ -675,6 +1449,48 @@ def telegram():
     return jsonify({'ok': True})
 
 
+def cleanup_transcribe_junk(max_age_h=6):
+    """Server restart ke baad orphan uploaded inputs / temp state files hatao.
+
+    Job ka status sirf current server ke memory me hota hai; restart ke baad
+    adhoore jobs ka bhaari input file disk par pada reh jata hai.
+    """
+    try:
+        if not os.path.isdir(TRANS_JOBS_DIR):
+            return
+        cutoff = time.time() - max_age_h * 3600
+        removed = 0
+        for name in os.listdir(TRANS_JOBS_DIR):
+            jd = os.path.join(TRANS_JOBS_DIR, name)
+            if not os.path.isdir(jd):
+                continue
+            for fn in os.listdir(jd):
+                fp = os.path.join(jd, fn)
+                if not os.path.isfile(fp):
+                    continue
+                if fn.startswith('input.') or fn.endswith('.tmp'):
+                    try:
+                        if os.path.getmtime(fp) < cutoff:
+                            os.remove(fp)
+                            removed += 1
+                    except OSError:
+                        pass
+        if removed:
+            print('[transcribe] %d purani adhoori input/temp files clean ki' % removed)
+    except Exception as e:
+        print('[transcribe] cleanup skip:', e)
+
+
+def prewarm_prices():
+    """Server start hote hi prices background me load karo (pehla page fast)."""
+    feeds = [refresh_delta_prices, refresh_fx_prices, refresh_india_prices, refresh_angel_prices]
+    try:
+        with ThreadPoolExecutor(max_workers=len(feeds)) as ex:
+            list(ex.map(lambda f: f(), feeds))
+    except Exception as e:
+        print('[prices] prewarm skip:', e)
+
+
 def lan_ip():
     """Best-effort local network IP of this PC (for phone access)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -688,6 +1504,8 @@ def lan_ip():
 
 
 if __name__ == '__main__':
+    cleanup_transcribe_junk()
+    threading.Thread(target=prewarm_prices, daemon=True).start()
     try:
         port = int(os.environ.get('PORT') or CFG.get('port') or 5000)
     except ValueError:
@@ -697,4 +1515,4 @@ if __name__ == '__main__':
     if host not in ('127.0.0.1', 'localhost'):
         print(f'Mobile / same Wi-Fi -> http://{lan_ip()}:{port}')
         print('Sirf apne trusted Wi-Fi par use karein (koi login nahi hai).')
-    app.run(host=host, port=port, debug=False, use_reloader=False)
+    app.run(host=host, port=port, debug=False, use_reloader=False, threaded=True)

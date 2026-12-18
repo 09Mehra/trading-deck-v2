@@ -170,3 +170,54 @@ function bindChat() {
     }
   });
 }
+
+/* ---------- optional voice input (browser Web Speech API) ---------- */
+let voiceRec = null, voiceOn = false;
+function toggleVoiceRecording() {
+  const btn = $('voiceBtn'), status = $('voiceStatus');
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    if (status) status.textContent = 'Voice is browser me supported nahi hai';
+    toast('Voice ke liye Chrome/Edge use karein (browser speech API nahi mila)', 'warn');
+    return;
+  }
+  if (voiceOn && voiceRec) {
+    try { voiceRec.stop(); } catch (e) { /* ignore */ }
+    return;
+  }
+  try {
+    const rec = new SR();
+    rec.lang = 'hi-IN';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    voiceRec = rec; voiceOn = true;
+    if (btn) { btn.textContent = '⏹ Stop'; btn.classList.add('on'); }
+    if (status) status.textContent = 'Sun raha hoon…';
+    rec.onresult = e => {
+      let txt = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) txt += e.results[i][0].transcript;
+      const inp = $('ci');
+      if (inp) inp.value = txt.trim();
+      if (status) status.textContent = txt.trim() ? 'Voice text mil gaya — Send dabayein' : 'Sun raha hoon…';
+    };
+    rec.onerror = e => {
+      if (btn) btn.classList.remove('on');
+      if (status) status.textContent = 'Voice error: ' + (e.error || 'unknown');
+      toast('Voice sun nahi paya: ' + (e.error || 'error'), 'warn');
+    };
+    rec.onend = () => {
+      voiceOn = false; voiceRec = null;
+      if (btn) { btn.textContent = '🎤 Voice'; btn.classList.remove('on'); }
+      if (status && /Sun raha|Voice text/.test(status.textContent || '')) {
+        if (!($('ci') && $('ci').value.trim())) status.textContent = 'Tap to speak';
+      }
+    };
+    rec.start();
+  } catch (e) {
+    voiceOn = false; voiceRec = null;
+    if (btn) { btn.textContent = '🎤 Voice'; btn.classList.remove('on'); }
+    if (status) status.textContent = 'Voice start nahi hua';
+    toast('Voice start nahi hua: ' + e.message, 'warn');
+  }
+}

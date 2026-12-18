@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading Command Deck</title>
+<meta name="description" content="Personal trading dashboard: live charts, AI signal, market scanner, paper trading portfolio, multi-timeframe confluence, risk calculator, trade journal, alerts, order book and news.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a1628'/%3E%3Cpath d='M6 22l6-7 4 3 7-9 3 3-10 12-4-3-3 3z' fill='%234fd1e8'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://s3.tradingview.com/tv.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>Trading Command Deck</h1>
+  <div class="hright">
+    <a class="btn ghost sm" href="/transcribe" target="_blank" rel="noopener" title="Video daalo, text pao (local Whisper)">🎬 Video → Text</a>
+    <span class="pill" id="aiBadge" title="AI provider status">AI</span>
+    <span class="live" id="livePill"><i></i><span id="st">LIVE</span></span>
+    <span class="mut mono" id="clock"></span>
+  </div>
+</header>
+<div id="tape"><div id="tp"></div></div>
+
+<main>
+  <!-- ================= watchlist | chart | signal ================= -->
+  <section class="grid">
+    <aside class="p watch">
+      <div class="phead"><h2>Watchlist</h2><span class="mut" id="wlCount"></span></div>
+      <div class="tabs" id="tabs"></div>
+      <div id="list" class="wlist"></div>
+      <p class="hint">Price har 3s par update. Sparkline = 1h ke 48 candles. Crypto live prices Delta Exchange se, Forex/Gold aur India (NSE/BSE) Yahoo Finance se (India quotes 15-min delayed ho sakte hain).</p>
+    </aside>
+
+    <section class="p chartp" id="chartPanel">
+      <div class="ctool">
+        <span id="chartLbl"></span>
+        <div class="chips" id="studies"></div>
+        <div class="qposbtns">
+          <button class="btn buy sm" id="qLong" title="Chart se seedha paper LONG position (virtual)">▲ Long</button>
+          <button class="btn sell sm" id="qShort" title="Chart se seedha paper SHORT position (virtual)">▼ Short</button>
+        </div>
+        <a class="tvlink" id="tvLink" target="_blank" rel="noopener noreferrer">TradingView par kholo ↗</a>
+      </div>
+      <div class="chartwrap">
+        <div id="chart"></div>
+        <div id="tdChart" class="tdchart" hidden>
+          <canvas id="tdc"></canvas>
+          <div id="tdcOhlc" class="tdcohlc" hidden></div>
+          <div id="tdcMsg" class="tdcmsg" hidden></div>
+        </div>
+        <div id="qp" class="qp" data-side="long" hidden>
+          <div class="qp-head">
+            <b id="qpTitle">Quick LONG</b>
+            <span class="mut" id="qpSym"></span>
+            <button class="xbtn" id="qpX" title="Band karo">✕</button>
+          </div>
+          <div class="qp-grid">
+            <label>Qty<input id="qpQty" class="inp" type="number" min="0" step="any" inputmode="decimal" placeholder="Qty"></label>
+            <label>SL<input id="qpSl" class="inp" type="number" step="any" inputmode="decimal"></label>
+            <label>TP<input id="qpTp" class="inp" type="number" step="any" inputmode="decimal"></label>
+          </div>
+          <div class="qp-meta" id="qpMeta">—</div>
+          <div class="qp-actions">
+            <button class="btn full" id="qpGo">▲ Open LONG</button>
+            <button class="btn ghost sm" id="qpAuto" title="ATR (ya selected strategy plan) se SL/TP dobara bharo">↻ Levels</button>
+            <button class="btn ghost sm" id="qpMax" title="Available balance ke hisaab se max qty">Max</button>
+          </div>
+          <p class="mini qp-note">Virtual paper trade — real order nahi jata. SL/TP hit hote hi auto-close.</p>
+        </div>
+      </div>
+      <div id="chartPos" class="chartpos" hidden></div>
+    </section>
+
+    <aside class="p side">
+      <div class="phead"><h2>AI signal</h2><span class="mut" id="sigTime"></span></div>
+      <div class="side-cols">
+        <div class="side-a">
+          <div class="symline">
+            <span id="symLbl" class="mut"></span>
+            <select id="tf" class="inp" title="Timeframe">
+              <option>5m</option><option>15m</option><option>30m</option><option selected>1h</option><option>4h</option><option>1d</option>
+            </select>
+          </div>
+          <div id="sig">—</div>
+          <div id="meter"><b id="mk" style="left:50%"></b></div>
+          <div class="meter-lbl"><span>SELL</span><span>NEUTRAL</span><span>BUY</span></div>
+          <div id="why" class="why"></div>
+          <div id="brainSig" class="brainsig">🧠 Brain: memory load ho rahi hai…</div>
+          <button class="btn ghost sm tgbtn" id="sigTg" title="Ye signal Telegram par bhejo">\ud83d\udce4 Telegram</button>
+        </div>
+        <div class="side-b">
+          <h2>Multi-timeframe</h2>
+          <div class="mtf" id="mtf"></div>
+          <div id="mtfSum" class="mtfsum mut"></div>
+          <hr>
+          <h2>Quick backtest</h2>
+          <select id="strat" class="inp"></select>
+          <button class="btn full" id="bt" style="margin-top:6px">Chuni hui strategy test karo</button>
+          <div id="btOut" class="btout"></div>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ================= strategy lab ================= -->
+  <section class="wrap">
+    <div class="p">
+      <div class="phead"><h2>Strategy Lab · 36 classic + advanced strategies + AI</h2><span class="mut">backtest + live vote</span></div>
+      <div class="labtop">
+        <button class="btn" id="lab">🔍 Live chart analyze karo</button>
+        <span class="mut" id="labSym"></span>
+      </div>
+      <div id="labOut" class="labout"></div>
+    </div>
+  </section>
+
+  <!-- ================= AI Brain ================= -->
+  <section class="wrap" id="brainPanel">
+    <div class="p">
+      <div class="phead">
+        <h2>🧠 AI Brain <span class="sub">memory · learning · strategy knowledge</span></h2>
+        <div class="brain-actions">
+          <span class="mut" id="brainUpdated"></span>
+          <button class="btn ghost sm" id="brainRefresh" title="Pending signals ko latest candles se evaluate karo">↻ Refresh / Evaluate</button>
+        </div>
+      </div>
+      <div class="brain-stats" id="brainStats"><div class="mut">Brain load ho raha hai…</div></div>
+      <div class="brain-grid">
+        <div class="brain-col">
+          <h3>📈 Signal Memory <span class="sub">AI signal ka track record — result candles se auto-evaluate hota hai</span></h3>
+          <div class="brain-recent" id="brainSignals"></div>
+        </div>
+        <div class="brain-col">
+          <h3>📚 Knowledge Base <span class="sub">strategy notes & video transcripts</span></h3>
+          <div class="brain-add">
+            <input class="inp" id="bkTitle" placeholder="Title (e.g., Order Flow Strategy)">
+            <input class="inp" id="bkTags" placeholder="Tags (optional: orderflow, nifty, vwap)">
+            <textarea class="inp" id="bkText" rows="3" placeholder="Strategy rules / notes paste karo…"></textarea>
+            <div class="brain-add-row">
+              <button class="btn sm" id="bkAdd">+ Note add karo</button>
+              <label class="btn ghost sm" for="bkFile">📄 .txt / .md upload</label>
+              <input type="file" id="bkFile" accept=".txt,.md,.csv,.json" hidden>
+            </div>
+          </div>
+          <div id="brainDocs" class="brain-docs"></div>
+        </div>
+      </div>
+      <p class="hint">🧠 Brain har AI signal, uska result aur aapke strategy notes/transcripts locally yaad rakhta hai (<code>brain.db</code>). BUY/SELL signal ka outcome automatic candles se evaluate hota hai; win rate aur matched rules AI signal me dikhte hain aur AI chat bhi ye memory use karta hai. 🎬 Video → Text ke transcripts bhi yahan automatically save hote hain.</p>
+    </div>
+  </section>
+
+  <!-- ================= market scanner + paper portfolio ================= -->
+  <section class="duo">
+    <div class="p" id="scanPanel">
+      <div class="phead">
+        <h2>Market scanner</h2>
+        <div class="scanctl">
+          <select id="scanTf" class="inp" title="Scanner timeframe">
+            <option>15m</option><option selected>1h</option><option>4h</option><option>1d</option>
+          </select>
+          <button class="btn sm" id="scanBtn">Scan karo</button>
+        </div>
+      </div>
+      <div id="scanOut" class="scanout">
+        <div class="mut empty">Button dabao — poore watchlist par RSI, EMA trend, breakout aur volume spike scan honge.</div>
+      </div>
+    </div>
+
+    <div class="p" id="paperPanel">
+      <div class="phead">
+        <h2>Paper portfolio</h2>
+        <button class="btn ghost sm" id="ppReset" title="Sab positions band karke balance reset karo">Reset</button>
+      </div>
+      <div id="ppStats" class="stats"></div>
+      <div class="ppform">
+        <label>Symbol<select id="ppSym" class="inp"></select></label>
+        <label>Qty<input id="ppQty" class="inp" type="number" min="0" step="any" inputmode="decimal" placeholder="Qty"></label>
+        <label>SL<input id="ppSl" class="inp" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
+        <label>TP<input id="ppTp" class="inp" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
+      </div>
+      <div class="btnrow">
+        <button class="btn sm" id="ppBuy">▲ Buy / Long</button>
+        <button class="btn sm sell" id="ppSell">▼ Sell / Short</button>
+        <button class="btn ghost sm" id="ppMax">Max qty</button>
+      </div>
+      <div id="ppList" class="pplist"></div>
+      <canvas id="ppEq" class="ppeq" width="560" height="90" aria-hidden="true"></canvas>
+      <p class="mini">Virtual money only — koi real order nahi jata. Balance aur positions browser me save hote hain. SL/TP hit hote hi position auto-close ho jati hai. India symbols INR me quote hote hain; accounting live USD/INR rate se USD me convert hoti hai.</p>
+    </div>
+  </section>
+
+  <!-- ================= desk tools ================= -->
+  <section class="tools">
+    <div class="p" id="riskPanel">
+      <h2>Risk &amp; position size</h2>
+      <div class="frm2">
+        <label>Capital <input id="rkCap" class="inp" type="number" min="1" step="any" inputmode="decimal"><span class="mini">USD</span></label>
+        <label>Risk % <input id="rkRisk" class="inp" type="number" min="0.01" step="any" inputmode="decimal"></label>
+        <label>Direction
+          <select id="rkSide" class="inp"><option value="1">LONG (Buy)</option><option value="-1">SHORT (Sell)</option></select>
+        </label>
+        <label>Entry <input id="rkEntry" class="inp" type="number" step="any" inputmode="decimal"><span class="mini" id="rkEntryHint"></span></label>
+        <label>Stop-loss <input id="rkSl" class="inp" type="number" step="any" inputmode="decimal"></label>
+        <label>Target (optional) <input id="rkTp" class="inp" type="number" step="any" inputmode="decimal"></label>
+      </div>
+      <div class="btnrow">
+        <button class="btn ghost sm" id="rkUseLive">Live price bharo</button>
+        <button class="btn ghost sm" id="rkAuto">Auto SL/TP (ATR)</button>
+      </div>
+      <div id="rkOut" class="rkout"></div>
+      <div class="btnrow" style="margin-top:8px">
+        <button class="btn sm" id="rkToJournal">📒 Journal me bhejo</button>
+        <button class="btn ghost sm" id="rkToPaper">📈 Paper trade</button>
+      </div>
+    </div>
+
+    <div class="p" id="journalPanel">
+      <div class="phead"><h2>Trade journal</h2><button class="btn ghost sm" id="jnExport">⬇ CSV</button></div>
+      <div id="jnStats" class="stats"></div>
+      <div class="frm2">
+        <label>Symbol <select id="jnSym" class="inp"></select></label>
+        <label>Side <select id="jnSide" class="inp"><option>LONG</option><option>SHORT</option></select></label>
+        <label>Entry <input id="jnEntry" class="inp" type="number" step="any" inputmode="decimal"></label>
+        <label>Qty <input id="jnQty" class="inp" type="number" step="any" inputmode="decimal"></label>
+        <label>SL <input id="jnSl" class="inp" type="number" step="any" inputmode="decimal"></label>
+        <label>Target <input id="jnTp" class="inp" type="number" step="any" inputmode="decimal"></label>
+        <label class="span2">Note <input id="jnNote" class="inp" maxlength="160" placeholder="Setup / reason (optional)"></label>
+      </div>
+      <button class="btn sm full" id="jnAdd" style="margin-top:8px">＋ Trade add karo</button>
+      <div id="jnList" class="jnlist"></div>
+    </div>
+
+    <div class="p">
+      <h2>Price alerts</h2>
+      <div class="alert-form">
+        <select id="alSym" class="inp" title="Symbol"></select>
+        <select id="alDir" class="inp" title="Condition"><option value="above">▲ upar</option><option value="below">▼ neeche</option></select>
+        <input id="alPrice" class="inp" type="number" step="any" inputmode="decimal" placeholder="Price">
+        <button class="btn sm" id="alAdd">Set</button>
+      </div>
+      <div id="alList" class="allist"></div>
+      <div class="tgrow">
+        <label class="tgchk"><input type="checkbox" id="tgOn"> Telegram par bhi bhejo</label>
+        <button class="btn ghost sm" id="tgTest">Test</button>
+        <span class="mini" id="tgState">Telegram: check…</span>
+      </div>
+      <hr>
+      <h2>Funding &amp; Open Interest</h2>
+      <div id="fund" class="fund"></div>
+      <hr>
+      <h2>Live order book <span class="sub" id="obSym">Delta · top 8</span></h2>
+      <div id="depth" class="depth"></div>
+    </div>
+  </section>
+
+  <!-- ================= globe + news ================= -->
+  <section class="news">
+    <div class="p">
+      <div class="phead"><h2>Global markets</h2><span class="mut">live sessions · tap a city</span></div>
+      <div id="globe"></div>
+      <div id="sessBar" class="sessbar"></div>
+      <div id="sess" class="sess"></div>
+    </div>
+    <div class="p newspanel">
+      <div class="phead">
+        <h2>Market news</h2>
+        <div class="news-tabs" id="newsTabs">
+          <button data-cat="all" class="on">All</button><button data-cat="markets">Markets</button><button data-cat="crypto">Crypto</button>
+        </div>
+        <button class="btn ghost sm" id="newsRefresh" title="News refresh karo">↻</button>
+      </div>
+      <div id="newsW" class="newsw"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="disc">Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta. Trade me stop-loss zaroor lagayein aur ek trade me capital ka 1–2% se zyada risk na lein.</footer>
+
+<div id="toasts"></div>
+
+<button id="cb" title="AI se poochho ( / )">💬</button>
+<div id="cw">
+  <div id="ch"><b>AI Assistant</b><span class="mut" id="chProv"></span><span id="cx" title="Band karo">✕</span></div>
+  <div id="cm"></div>
+  <div id="sug"></div>
+  <div id="cf"><input id="ci" placeholder="Kuch bhi poochho… / Ask anything…" autocomplete="off"><button class="btn" id="cs">Send</button></div>
+  <div class="voice-control" id="voiceControl">
+    <button id="voiceBtn" class="btn ghost sm" onclick="toggleVoiceRecording()" title="Voice mode on/off">
+      🎤 Voice
+    </button>
+    <span id="voiceStatus" class="mut" style="font-size:11px; margin-left:8px;">Tap to speak</span>
+  </div>
+</div>
+</div>
+
+<script>
+if (location.protocol === 'file:') {
+  document.body.insertAdjacentHTML('afterbegin', '<div class="filewarn">Ye file seedhe khuli hai, isliye data nahi aayega. Is tab ko band karein aur folder me run.bat par double-click karein. Dashboard http://127.0.0.1:5000 par khulega.</div>');
+}
+</script>
+<script src="/core.js"></script>
+<script src="/app.js"></script>
+<script src="/desk.js"></script>
+<script src="/market.js"></script>
+<script src="/scanner.js"></script>
+<script src="/portfolio.js"></script>
+<script src="/chart.js"></script>
+<script src="/chat.js"></script>
+<script src="/globe.js"></script>
+<script src="/brain.js"></script>
+<script src="/boot.js"></script>
+</body>
+</html>

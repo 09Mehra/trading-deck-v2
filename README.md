@@ -1,6 +1,6 @@
 # Trading Command Deck
 
-Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold — live charts, AI signal, multi-timeframe confluence, 26 strategy backtests, market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news — sab ek jagah.
+Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold - live charts, AI signal, multi-timeframe confluence, 38 strategy backtests (36 classic + 2 NRC/WRC), market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news - sab ek jagah.
 
 > Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta.
 
@@ -38,19 +38,55 @@ Mobile browser me `127.0.0.1` nahi khulega — phone ko PC ka **local Wi-Fi IP**
 Wi-Fi par use karein (dashboard me koi login nahi hai). Wapas sirf PC par chalana ho to
 `"host": "127.0.0.1"` kar dein. Windows firewall me port 5000 allow hai (LocalSubnet only).
 
-Ollama AI bhi phone se kaam karega — model PC par chalega, phone sirf dashboard kholta hai.
+AI (Gemini ya Ollama) bhi phone se kaam karega — model/server PC par chalega, phone sirf dashboard kholta hai.
+
+## Video → Text (local Whisper)
+
+Header me **🎬 Video → Text** button (ya `http://127.0.0.1:5000/transcribe`) se alag page khulta hai:
+
+- Video/audio file **drag & drop** karo (mp4, mkv, mov, webm, mp3, wav, m4a...)
+- Model chuno: **Small** (fast), **Medium** (balanced, default), **Turbo** (best & fast)
+- Bhasha: Auto detect / Hindi / English
+- **“Text me badlo”** dabao — right side me transcript **live** aata jayega, timestamps ke saath
+- **Copy** ya **.txt download** (timestamps on/off)
+- Sab kuch aapke PC par hota hai (faster-whisper + NVIDIA GPU agar available ho), video internet par upload nahi hoti
+- Transcription ke baad uploaded video automatically delete ho jati hai; text `transcribe_jobs/` me bachta hai
+
+Setup (ek baar, agar `.venv-transcribe` folder na ho):
+
+```bat
+uv venv .venv-transcribe --python 3.12
+uv pip install --python .venv-transcribe\Scripts\python.exe -r requirements-transcribe.txt
+```
+
+(Manual: `faster-whisper==1.2.1`, `av==16.1.0`, `nvidia-cublas-cu12`, `nvidia-cudnn-cu12`.)
+
+Pehli baar kisi model ko use karne par wo `.whisper-models/` me download hota hai (Small ~460 MB, Medium ~1.5 GB, Turbo ~1.6 GB).
+
+## AI Brain (persistent memory)
+
+Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab kuch yaad rakhta hai:
+
+- **Signal Memory** — har BUY/SELL AI signal (symbol, timeframe, score, price, indicators, MTF, reasons) save hota hai. Uska result candles se **automatically evaluate** hota hai (win / loss / neutral + return, MFE, MAE). Isse har setup ka **win rate, avg return aur pending count** banta hai.
+- **AI signal me memory** — signal panel me `🧠 Brain` line dikhti hai: setup ka past track record, **confidence %** (history + MTF alignment + score se), aur aapke strategy notes se matched rules.
+- **Knowledge Base** — apne strategy rules/notes paste karo, `.txt/.md/.csv/.json` upload karo, ya **🎬 Video → Text** ke transcripts (jo automatically save hote hain) yahan aate hain. Har doc ko ON/OFF ya delete kar sakte hain.
+- **AI chat** — chat ko aapke active knowledge docs ke relevant snippets, overall signal stats aur current symbol ke recent signals memory se milte hain, isliye jawab aapki strategy ke hisaab se aata hai.
+- **↻ Refresh / Evaluate** — pending signals ko abhi evaluate karo (server background me bhi har ~90s par karta hai).
+
+> Sab data local `brain.db` me rehta hai (`.gitignore` me hai, zip me nahi jata). Knowledge docs AI chat ke liye strategy rules ki tarah use hote hain — ye financial advice nahi hain.
 
 ## Kya-kya hai
 
 | Section | Details |
 | --- | --- |
 | Watchlist + ticker | Crypto (Delta Exchange), **India (NSE/BSE)** aur Forex/Gold (Yahoo Finance) ke live prices, 1h sparklines, 3s refresh |
-| Chart | TradingView chart — timeframe 15m/1h/4h/1d, EMA 20/50, EMA 60/260, Bollinger, RSI, MACD, Volume, Stoch RSI on/off |
+| Chart | TradingView chart — timeframe 5m/15m/30m/1h/4h/1d, EMA 20/50, EMA 60/260, Bollinger, RSI, MACD, Volume, Stoch RSI on/off |
 | Quick LONG / SHORT | Chart toolbar ke **▲ Long** / **▼ Short** se paper ticket khulta hai — live entry, ATR-based (ya selected strategy ka) SL/TP, 1% risk ke hisaab se qty, R:R preview. Confirm karte hi position khul jati hai aur chart ke neeche position chip (entry, SL, TP, live P&L) dikhta hai |
-| AI signal | EMA 20/50 + MACD + RSI composite score, ATR(14) ke saath explanation; signal ko Telegram par share karein |
+| AI signal | EMA 20/50 + MACD + RSI composite score, ATR(14) ke saath explanation; **🧠 Brain memory** se setup ka past win rate, confidence % aur strategy rules; signal ko Telegram par share karein |
+| AI Brain | Local SQLite memory (`brain.db`): signals + auto-evaluated outcomes (win/loss/return), win rate, knowledge base (notes + video transcripts), AI chat memory |
 | Multi-timeframe | 15m / 1h / 4h / 1d ka alag-alag score aur confluence summary (cell par click karke timeframe badlein) |
 | Quick backtest | Koi bhi strategy chun kar last ~1000 candles par test (fees included, buy & hold se compare) |
-| Strategy Lab | 26 classic strategies + AI composite (including **EMA 60/260 Trend**): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chat me us strategy ka entry, SL, target + full explanation**. Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain |
+| Strategy Lab | 38 strategies + AI composite (36 classic + 2 NRC/WRC): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chat me us strategy ka entry, SL, target + full explanation**. Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain |
 | Market scanner | Ek click me poore watchlist par RSI, EMA trend, 20-bar breakout/breakdown, volume spike aur AI score; row par click = chart |
 | Paper portfolio | $10,000 virtual balance, live price par long/short, SL/TP auto-close, live P&L, equity curve, win rate; browser me save. **India symbols INR me quote hote hain aur live USD/INR rate se USD accounting hoti hai** |
 | Risk calculator | Capital (USD), risk %, entry, SL, target se position size, notional, leverage, R:R. Live price aur ATR se auto-fill; ek click me journal ya paper portfolio me bhejein. India symbol par entry/stop INR me hote hain aur size/risk USD me convert hoke dikhta hai (live USD/INR) |
@@ -61,6 +97,7 @@ Ollama AI bhi phone se kaam karega — model PC par chalega, phone sirf dashboar
 | Global markets | 3D globe (drag/zoom/tap city -> chart), 24h session timeline, city clocks, market open/closed |
 | Market news | RSS se latest markets + crypto news, category tabs, har 3 minute refresh |
 | AI Assistant | `/` dabayein ya 💬 button; chart, signal, MTF, lab, risk, paper portfolio aur selected strategy plan ka live context AI ko milta hai |
+| Video → Text | Local Whisper se kisi bhi video/audio ka transcript — live text, timestamps, copy aur .txt download (100% local) |
 
 Keyboard: `/` = AI chat kholo, `Esc` = chat ya chart ticket band karo.
 
@@ -92,12 +129,15 @@ In sab par chart, AI signal, multi-timeframe, strategy backtests, scanner, alert
 
 `config.json` me `provider` badlein:
 
-- **gemini** (default) — [aistudio.google.com/apikey](https://aistudio.google.com/apikey) se free key le kar `gemini_api_key` daalein. `gemini_model` khaali chhodne par latest Flash model auto chuna jata hai.
+- **gemini** (default) — [aistudio.google.com/apikey](https://aistudio.google.com/apikey) se free key le kar `gemini_api_key` daalein. `gemini_model` me koi working flash model likhein (jaise `gemini-3.5-flash-lite`); khaali chhodne par server available model list se auto chunta hai. Purane retired models (jaise `gemini-2.5-flash` for new keys) 404 de sakte hain.
+- **deepseek** — [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) se key le kar `deepseek_api_key` daalein aur `provider` ko `"deepseek"` karein. Default model `deepseek-chat` hai; reasoning model ke liye `deepseek_model` me `deepseek-reasoner` likhein. Zyada tar keys ka balance paid hota hai (DeepSeek ke apne rates par).
 - **ollama** (bilkul free/local) — [ollama.com](https://ollama.com) install karein, phir terminal me `ollama serve` aur `ollama pull llama3.2:3b`. Key ki zaroorat nahi. Bada model chahiye to `ollama_model` badal dein.
 - **openai** — `openai_api_key` daalein. OpenRouter/Groq jaise OpenAI-compatible endpoint ke liye `openai_base_url` aur `openai_model` badlein.
 - **anthropic** — `anthropic_api_key` aur `model` daalein.
 
-Key environment variable se bhi de sakte hain: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`.
+Key environment variable se bhi de sakte hain: `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`.
+
+Ek hi waqt me Gemini aur DeepSeek dono keys config.json me rakh sakte hain — jo `provider` me likha hoga wahi use hoga; badalne ke liye `provider` change karke server restart karein.
 
 Header me AI badge dekhein: `AI · setup` (yellow) ka matlab key missing hai, `AI · <provider>` (green) ka matlab ready.
 
@@ -130,17 +170,19 @@ Telegram me alerts aur signal bhejne ke liye (bilkul free):
 - **Yahoo Finance** (yfinance) — Forex aur Gold: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/INR, Gold.
 - **Yahoo Finance — India** — NSE/BSE indices (`^NSEI`, `^NSEBANK`, `^BSESN`) aur `.NS` stocks. Quotes ~15 min delayed; candles 15m/1h/4h/1d.
 - **RSS** — Economic Times, LiveMint, Business Standard, Investing.com, CNBC, CoinTelegraph, Decrypt, Yahoo Finance.
-- **TradingView** widget, Three.js globe, world-atlas land map (CDN se load hote hain — internet chahiye).
+- **TradingView** widget — crypto chart **Delta Exchange India** ka hi data dikhata hai (`DELTAIN:BTCUSD.P`, `DELTAIN:ETHUSD.P`, `DELTAIN:SOLUSD.P`, `DELTAIN:XRPUSD.P`, `DELTAIN:BNBUSD.P`) — Binance nahi. Three.js globe, world-atlas land map (CDN se load hote hain — internet chahiye).
 
 Server par candles cache hote hain (Delta 20s, Yahoo 60s) taaki APIs par load kam pade. India quotes ~30s aur Forex ~15s cache hote hain. `config.json` aur baaki server files browser ko expose nahi hoti (sirf allowlisted front-end assets serve hote hain).
 
 ## Files
 
 ```
-server.py      Flask server + market data + RSS news + AI providers
+server.py      Flask server + market data + RSS news + AI providers + Brain routes
+brain.py       AI Brain: SQLite memory (signals, outcomes, knowledge base, insights)
+brain.js       Brain panel UI + signal insight line
 index.html     page structure
 style.css      dark neon theme + responsive layout
-core.js        helpers, symbols/cities, indicators, 26 strategies + backtest
+core.js        helpers, symbols/cities, indicators, 38 strategies + 2 NRC/WRC + backtest
 app.js         watchlist, ticker, chart, signal, MTF, quick backtest, Strategy Lab, sessions
 desk.js        risk calculator + trade journal (+ CSV)
 market.js      price alerts, Telegram, funding/OI, order book, news
@@ -156,7 +198,11 @@ requirements.txt
 
 ## API endpoints (local)
 
-`/api/prices`, `/api/candles?src=delta|fx|in&sym=...&tf=15m|1h|4h|1d&limit=...`, `/api/funding`, `/api/depth?symbol=BTCUSD`, `/api/news?cat=all|markets|crypto&limit=60`, `/api/status`, `/api/chat` (POST), `/api/telegram` (POST `{"text": "..."}`).
+`/api/prices`, `/api/candles?src=delta|fx|in&sym=...&tf=5m|15m|30m|1h|4h|1d&limit=...`, `/api/funding`, `/api/depth?symbol=BTCUSD`, `/api/news?cat=all|markets|crypto&limit=60`, `/api/status`, `/api/chat` (POST), `/api/telegram` (POST `{"text": "..."}`).
+
+Brain: `POST /api/brain/signal` (record signal + insight), `GET /api/brain/summary`, `POST /api/brain/refresh` (evaluate pending), `POST /api/brain/knowledge` (`{title, tags, text, source}`), `DELETE /api/brain/knowledge/<id>`, `POST /api/brain/knowledge/<id>/toggle`, `GET /api/brain/search?q=...&limit=6`.
+
+Video → Text: `GET /transcribe`, `GET /api/transcribe/info`, `POST /api/transcribe`, `GET /api/transcribe/status/<job_id>`, `POST /api/transcribe/cancel/<job_id>`, `GET /api/transcribe/download/<job_id>?timestamps=0|1`.
 
 ## Troubleshooting
 

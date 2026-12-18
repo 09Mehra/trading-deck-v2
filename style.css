@@ -376,6 +376,10 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
 #ci{flex:1;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:9px 10px;font:inherit;font-size:13px;min-width:0}
 #ci:focus{outline:none;border-color:var(--cy);box-shadow:0 0 0 3px #4fd1e822}
 #cs{padding:8px 14px}
+.voice-control{display:flex;align-items:center;gap:8px;padding:0 10px 9px;margin-top:-2px}
+.voice-control #voiceBtn{white-space:nowrap}
+.voice-control #voiceBtn.on{background:#ff5c7a22;border-color:#ff5c7a88;color:var(--sell);animation:pulse 1.2s infinite}
+.voice-control #voiceStatus{flex:1;line-height:1.35}
 
 /* ---------- responsive ---------- */
 @media(max-width:1180px){
@@ -519,3 +523,31 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
   .qposbtns{width:100%;order:5}
   .qposbtns .btn{flex:1}
 }
+
+/* ---------- AI Brain ---------- */
+.brainsig{margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:#0b1a3099;font-size:11px;line-height:1.5;color:var(--mut);word-break:break-word}
+.brainsig.on{border-color:#4fd1e855;color:var(--txt);background:#4fd1e80d}
+.brainsig.on.buy{border-color:#3ddc9755;background:#3ddc970d}
+.brainsig.on.sell{border-color:#ff5c7a55;background:#ff5c7a0d}
+.brain-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.brain-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.bstat{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#0b1a3099;min-width:0}
+.bstat .bl{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.bstat .bv{font-size:20px;font-weight:600;line-height:1.25;margin:2px 0;font-family:var(--mono)}
+.bstat .bs{font-size:10px;color:var(--mut);line-height:1.4}
+.brain-grid{display:grid;grid-template-columns:1.1fr 1fr;gap:12px;align-items:start}
+.brain-col{min-width:0;border:1px solid var(--line);border-radius:10px;padding:10px;background:#07142666}
+.brain-col h3{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--cy);margin:0 0 8px;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.brain-col h3 .sub{font-size:10px;letter-spacing:.01em;text-transform:none;color:var(--mut);font-weight:400}
+.brain-tblw{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.brain-add{display:grid;gap:6px;margin-bottom:8px}
+.brain-add textarea.inp{resize:vertical;min-height:64px;font-family:inherit}
+.brain-add-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.brain-add-row label.btn{cursor:pointer}
+.brain-docs{display:grid;gap:6px;max-height:260px;overflow:auto}
+.bdoc{border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:#0b1a3088}
+.bdoc.off{opacity:.6}
+.bdoc-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bdoc-top b{font-size:12px;font-weight:600;word-break:break-word}
+.bdoc-top .sp{flex:1}
+@media(max-width:900px){.brain-stats{grid-template-columns:repeat(2,1fr)}.brain-grid{grid-template-columns:1fr}}

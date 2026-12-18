@@ -39,8 +39,10 @@ function setLive(on) {
   $('livePill').classList.toggle('off', !on);
   $('st').textContent = on ? 'LIVE' : 'OFFLINE';
 }
+let pollBusy = false;
 async function poll() {
-  if (document.hidden) return;
+  if (document.hidden || pollBusy) return;
+  pollBusy = true;
   try {
     const r = await fetch('/api/prices', { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -63,6 +65,8 @@ async function poll() {
         toast('Server se connection nahi aa raha. run.bat wali window check karein.', 'err', 6000);
       }
     }
+  } finally {
+    pollBusy = false;
   }
 }
 function onPricesUpdated() {
@@ -115,22 +119,27 @@ const sparkCache = {};
 let sparkToken = 0;
 async function loadSparklines() {
   const token = ++sparkToken;
-  for (const [n, , src] of L[state.tab]) {
-    if (token !== sparkToken) return;
-    const c = sparkCache[n];
-    if (c && Date.now() - c.t < 180000) { drawSpark(n, c.data); continue; }
-    try {
-      const r = await fetch(`/api/candles?src=${src}&sym=${encodeURIComponent(n)}&tf=1h&limit=48`);
-      const j = await r.json();
+  const items = L[state.tab];
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const [n, , src] = items[next++];
       if (token !== sparkToken) return;
-      if (Array.isArray(j) && j.length > 2) {
-        const data = j.map(x => x[4]);
-        sparkCache[n] = { t: Date.now(), data };
-        drawSpark(n, data);
-      }
-    } catch (e) { /* sparkline optional */ }
-    await sleep(70);
+      const c = sparkCache[n];
+      if (c && Date.now() - c.t < 180000) { if (token === sparkToken) drawSpark(n, c.data); continue; }
+      try {
+        const r = await fetch(`/api/candles?src=${src}&sym=${encodeURIComponent(n)}&tf=1h&limit=48`);
+        const j = await r.json();
+        if (token !== sparkToken) return;
+        if (Array.isArray(j) && j.length > 2) {
+          const data = j.map(x => x[4]);
+          sparkCache[n] = { t: Date.now(), data };
+          drawSpark(n, data);
+        }
+      } catch (e) { /* sparkline optional */ }
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(4, items.length) }, worker));
 }
 function drawSpark(name, data) {
   const row = document.querySelector(`#list .row[data-sym="${CSS.escape(name)}"]`);
@@ -233,6 +242,7 @@ async function signal() {
   if (stale) {
     $('sig').textContent = '\u2026'; $('sig').className = 'mut';
     $('why').textContent = 'Candles load ho rahi hain\u2026';
+    if ($('brainSig')) { $('brainSig').textContent = '\ud83e\udde0 Brain: soch raha hai\u2026'; $('brainSig').className = 'brainsig'; }
   }
   try {
     const k = await kl(state.tf, 300);
@@ -267,11 +277,24 @@ async function signal() {
       `Score <b>${x.s >= 0 ? '+' : ''}${x.s}</b> (\u2265 +2 BUY, \u2264 \u22122 SELL) \u00b7 ATR ${fmtPrice(state.atr)}<br>` +
       `${reason}`;
     $('sigTime').textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    const side = v === 'BUY' ? 'BUY' : v === 'SELL' ? 'SELL' : 'HOLD';
+    const mtfOk = (typeof MTF !== 'undefined' ? MTF : []).filter(m => m.ok);
+    if (typeof brainSignal === 'function') {
+      brainSignal({
+        sym: state.cur, src: state.curSrc, tf: state.tf, side, score: x.s, price: c.at(-1),
+        atr: state.atr, rsi: x.r, ema20: x.e20, ema50: x.e50, macd: x.m, macd_sig: x.sg,
+        mtf_buy: mtfOk.filter(m => m.s >= 2).length,
+        mtf_sell: mtfOk.filter(m => m.s <= -2).length,
+        mtf_total: mtfOk.length,
+        reasons: [reason, 'RSI ' + x.r.toFixed(1), 'EMA20 ' + (x.e20 > x.e50 ? '>' : '<') + ' EMA50', 'Score ' + x.s]
+      });
+    }
   } catch (e) {
     if (token !== sigToken) return;
     $('sig').textContent = '\u2014'; $('sig').className = 'mut';
     $('why').textContent = 'Data nahi aaya: ' + e.message;
     $('sigTime').textContent = '';
+    if ($('brainSig')) { $('brainSig').textContent = '\ud83e\udde0 Brain: signal data nahi mila'; $('brainSig').className = 'brainsig'; }
   }
 }
 
@@ -310,8 +333,9 @@ function renderMTF() {
   const buy = ok.filter(x => x.s >= 2).length, sell = ok.filter(x => x.s <= -2).length;
   let txt = '\u2014', cls = 'mut';
   if (ok.length) {
-    if (buy >= 3) { txt = `\u25b2 ${buy}/4 timeframes BUY \u2014 strong bullish alignment`; cls = 'up'; }
-    else if (sell >= 3) { txt = `\u25bc ${sell}/4 timeframes SELL \u2014 strong bearish alignment`; cls = 'dn'; }
+    const strong = Math.max(3, Math.ceil(ok.length * 0.66));
+    if (buy >= strong) { txt = `\u25b2 ${buy}/${ok.length} timeframes BUY \u2014 strong bullish alignment`; cls = 'up'; }
+    else if (sell >= strong) { txt = `\u25bc ${sell}/${ok.length} timeframes SELL \u2014 strong bearish alignment`; cls = 'dn'; }
     else if (buy > sell) { txt = `Bullish bias (${buy} BUY vs ${sell} SELL) \u2014 full confirmation nahi`; cls = 'up'; }
     else if (sell > buy) { txt = `Bearish bias (${sell} SELL vs ${buy} BUY) \u2014 full confirmation nahi`; cls = 'dn'; }
     else txt = 'Mixed timeframes \u2014 koi clear alignment nahi';
@@ -362,6 +386,7 @@ function bindBacktest() {
   $('bt').onclick = async () => {
     const btn = $('bt');
     if (btn.disabled) return;
+    const oldLabel = btn.textContent;
     btn.disabled = true;
     btn.textContent = 'Calculating\u2026';
     $('btOut').textContent = '';
@@ -391,7 +416,7 @@ function bindBacktest() {
     } catch (e) {
       $('btOut').textContent = 'Backtest fail: ' + e.message;
     } finally {
-      btn.disabled = false; btn.textContent = 'Backtest';
+      btn.disabled = false; btn.textContent = oldLabel;
     }
   };
 }
@@ -401,7 +426,7 @@ let labRows = [], labCtx = null, lastStrategyPlan = null;
 
 function resetLab() {
   labRows = []; labCtx = null; lastStrategyPlan = null;
-  $('labOut').innerHTML = '<p class="mut">Button dabao \u2014 26 strategies live candles par chalenge aur backtest + trade plan milega.</p>';
+  $('labOut').innerHTML = `<p class="mut">Button dabao \u2014 ${SN.length} strategies live candles par chalenge aur backtest + trade plan milega.</p>`;
   $('labSym').textContent = '';
 }
 

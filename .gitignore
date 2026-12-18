@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+.venv-transcribe/
+.whisper-models/
+transcribe_jobs/
+brain.db
+brain.db-*
+config.json
+n*.zipn*.bakncore_original_backup.jsntrading-deck-v2/
+
+config.json

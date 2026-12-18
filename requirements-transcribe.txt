@@ -1,0 +1,6 @@
+# Video -> Text (local Whisper) engine dependencies
+# Install: uv pip install --python .venv-transcribe\Scripts\python.exe -r requirements-transcribe.txt
+faster-whisper==1.2.1
+av==16.1.0
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
