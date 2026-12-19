@@ -391,7 +391,7 @@ def index():
 
 # only these front-end assets are ever served (config.json etc. stay private)
 ASSETS = ('style.css', 'core.js', 'app.js', 'desk.js', 'market.js', 'scanner.js', 'portfolio.js',
-          'chart.js', 'chat.js', 'globe.js', 'brain.js', 'playbook.js', 'boot.js')
+          'chart.js', 'chat.js', 'globe.js', 'brain.js', 'playbook.js', 'tradeplan.js', 'boot.js')
 
 
 @app.route('/<any(' + ', '.join("'%s'" % a for a in ASSETS) + '):name>')
@@ -1679,8 +1679,8 @@ if __name__ == '__main__':
         port = int(os.environ.get('PORT') or CFG.get('port') or 5000)
     except ValueError:
         port = 5000
-    host = (os.environ.get('HOST') or cfg_str('host') or '127.0.0.1').strip()
-    print(f'Trading Command Deck -> http://127.0.0.1:{port}')
+    host = (os.environ.get('HOST') or cfg_str('host') or '0.0.0.0').strip()
+    print(f'Trading Command Deck -> http://0.0.0.0:{port}')
     if host not in ('127.0.0.1', 'localhost'):
         print(f'Mobile / same Wi-Fi -> http://{lan_ip()}:{port}')
         print('Sirf apne trusted Wi-Fi par use karein (koi login nahi hai).')
