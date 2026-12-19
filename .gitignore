@@ -1,12 +1,24 @@
+# local secrets & data (never commit)
+config.json
+brain.db
+brain.db-*
+
+# python envs / caches
 __pycache__/
 *.pyc
 .venv/
-.venv-transcribe/
+.venv*/
+.pytest_cache/
+
+# video -> text local models/jobs
 .whisper-models/
 transcribe_jobs/
-brain.db
-brain.db-*
-config.json
-n*.zipn*.bakncore_original_backup.jsntrading-deck-v2/
 
-config.json
+# local backups & old nested copy
+core.js.bak
+core_original_backup.js
+trading-deck-v2/
+
+# misc
+*.log
+*.tmp

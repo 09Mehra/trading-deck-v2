@@ -391,7 +391,7 @@ def index():
 
 # only these front-end assets are ever served (config.json etc. stay private)
 ASSETS = ('style.css', 'core.js', 'app.js', 'desk.js', 'market.js', 'scanner.js', 'portfolio.js',
-          'chart.js', 'chat.js', 'globe.js', 'brain.js', 'boot.js')
+          'chart.js', 'chat.js', 'globe.js', 'brain.js', 'playbook.js', 'boot.js')
 
 
 @app.route('/<any(' + ', '.join("'%s'" % a for a in ASSETS) + '):name>')
@@ -1250,7 +1250,7 @@ def status():
         hint = 'Free key: aistudio.google.com/apikey -> config.json me gemini_api_key'
     elif prov == 'deepseek':
         ready = key_ok(dk)
-        model = cfg_str('deepseek_model') or os.environ.get('DEEPSEEK_MODEL') or 'deepseek-chat'
+        model = cfg_str('deepseek_model') or os.environ.get('DEEPSEEK_MODEL') or 'deepseek-flash'
         hint = 'platform.deepseek.com se API key le kar config.json me deepseek_api_key daalein'
     elif prov == 'anthropic':
         ready, model = key_ok(ak), (cfg_str('model') or 'default')
@@ -1308,7 +1308,7 @@ def _chat_deepseek(dk, system, m):
         return jsonify({'error': 'DeepSeek key set nahi hai. config.json me deepseek_api_key daalein '
                                  '(platform.deepseek.com se key banti hai), phir server restart karein.'}), 400
     base = (cfg_str('deepseek_base_url') or os.environ.get('DEEPSEEK_BASE_URL') or 'https://api.deepseek.com').rstrip('/')
-    model = cfg_str('deepseek_model') or os.environ.get('DEEPSEEK_MODEL') or 'deepseek-chat'
+    model = cfg_str('deepseek_model') or os.environ.get('DEEPSEEK_MODEL') or 'deepseek-flash'
     msgs = [{'role': 'system', 'content': system}] + [{'role': x['role'], 'content': x['content']} for x in m]
     r = requests.post(base + '/chat/completions',
                       headers={'Authorization': 'Bearer ' + dk, 'Content-Type': 'application/json'},
