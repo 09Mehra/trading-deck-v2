@@ -257,6 +257,88 @@
     </div>
   </section>
 
+  <!-- ================= PDF Playbook: CPR, option payoff, R-multiples ================= -->
+  <section class="playbook-grid" id="playbookPanel">
+    <div class="p pb-card" id="pbcPanel">
+      <div class="phead"><h2>📐 CPR + Straddle Plan <span class="sub">wide CPR day</span></h2></div>
+      <div class="pb-row">
+        <label class="pbl"><span>Symbol (ATR / ATM ke liye)</span><select id="pbcSym" class="inp" title="Symbol"></select></label>
+        <button class="btn ghost sm" id="pbcFill" title="Latest completed daily candle se Prev High/Low/Close bharo">↻ Daily se bharo</button>
+      </div>
+      <div class="frm3">
+        <label>Prev High<input id="pbcH" class="inp" type="number" step="any" inputmode="decimal" placeholder="PDH"></label>
+        <label>Prev Low<input id="pbcL" class="inp" type="number" step="any" inputmode="decimal" placeholder="PDL"></label>
+        <label>Prev Close<input id="pbcC" class="inp" type="number" step="any" inputmode="decimal" placeholder="PDC"></label>
+      </div>
+      <div id="pbcOut" class="rkout"></div>
+      <div class="frm2" style="margin-top:9px">
+        <label>Spot<input id="pbcSpot" class="inp" type="number" min="0" step="any" inputmode="decimal" placeholder="auto / live"></label>
+        <label>Straddle premium (pts)<input id="pbcPrem" class="inp" type="number" min="0" step="any" inputmode="decimal" placeholder="optional"></label>
+      </div>
+      <div id="pbcPlan" class="pb-plan"></div>
+    </div>
+
+    <div class="p pb-card" id="opPanel">
+      <div class="phead"><h2>🧮 Option Payoff <span class="sub">spreads · straddles · condor</span></h2></div>
+      <div class="frm2">
+        <label>Underlying<select id="opSym" class="inp"></select></label>
+        <label>Spot<input id="opSpot" class="inp" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>Lot size<input id="opLot" class="inp" type="number" min="1" step="any" inputmode="numeric"></label>
+        <label>Lots<input id="opLots" class="inp" type="number" min="1" step="any" inputmode="numeric"></label>
+      </div>
+      <div class="op-preset">
+        <select id="opPreset" class="inp" title="Strategy preset"></select>
+      </div>
+      <div class="btnrow" style="margin-top:6px">
+        <button class="btn ghost sm" id="opApply" title="Preset ke strikes spot se ATM/OTM set karo">↻ ATM se strikes bharo</button>
+        <button class="btn ghost sm" id="opLive" title="Selected underlying ka live price">Live spot</button>
+      </div>
+      <div class="op-headrow"><span>On</span><span>Side</span><span>Type</span><span>Strike</span><span>Premium</span></div>
+      <div id="opLegs" class="op-legs"></div>
+      <div id="opOut" class="opout"></div>
+      <canvas id="opChart" class="opchart" width="640" height="140" aria-hidden="true"></canvas>
+      <div id="opNote" class="opnote"></div>
+    </div>
+
+    <div class="p pb-card" id="exPanel">
+      <div class="phead"><h2>🎯 R-Multiple Expectancy <span class="sub">Van Tharp</span></h2></div>
+      <div class="frm2">
+        <label>Win rate %<input id="exWin" class="inp" type="number" min="0" max="100" step="any" inputmode="decimal" value="40"></label>
+        <label>Avg win (R)<input id="exWinR" class="inp" type="number" min="0" step="any" inputmode="decimal" value="2"></label>
+        <label>Avg loss (R)<input id="exLossR" class="inp" type="number" min="0" step="any" inputmode="decimal" value="1"></label>
+        <label>Trades<input id="exN" class="inp" type="number" min="1" step="1" inputmode="numeric" value="100"></label>
+      </div>
+      <div class="btnrow" style="margin-top:8px">
+        <button class="btn ghost sm" id="exJournal" title="Trade journal ke closed trades (R-multiples) se bharo">📒 Journal se bharo</button>
+      </div>
+      <div id="exOut" class="rkout"></div>
+      <div class="pb-formula">
+        <b>P = C / R</b> <span class="mut">(position size = risk cash ÷ per-share risk) · Starting guideline: 1% risk per trade. Risk% badhane se pehle drawdown simulate karein.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PDF setups scanner ================= -->
+  <section class="wrap" id="pbScanPanel">
+    <div class="p">
+      <div class="phead">
+        <h2>🔎 PDF Setups Scanner <span class="sub">Bollinger 1h · CPR daily · Gap 5m</span></h2>
+        <div class="scanctl">
+          <select id="pbScanMode" class="inp" title="Setup scan mode">
+            <option value="bb">Bollinger + Hammer/Star (1h)</option>
+            <option value="cpr">CPR Wide/Tight (1d)</option>
+            <option value="gap">Gap Open Setups (5m)</option>
+          </select>
+          <button class="btn sm" id="pbScanBtn">Scan karo</button>
+        </div>
+      </div>
+      <div id="pbScanOut" class="scanout">
+        <div class="mut empty">Mode chuno aur “Scan karo” dabao — poore watchlist par PDF rules ke setups dhoonde jayenge (candle data live fetch hoga).</div>
+      </div>
+      <p class="hint">Ye rules aapke saved PDF notes se banaye gaye hain: Bollinger Band hammer/shooting-star option buying (1h), wide-CPR sideways filter, aur Options Bootcamp ke 5-min opening gap setups. Ye sirf educational scans hain — option premiums live feed se nahi aate, apne broker ki option chain se daalein.</p>
+    </div>
+  </section>
+
   <!-- ================= globe + news ================= -->
   <section class="news">
     <div class="p">
@@ -311,6 +393,7 @@ if (location.protocol === 'file:') {
 <script src="/chat.js"></script>
 <script src="/globe.js"></script>
 <script src="/brain.js"></script>
+<script src="/playbook.js"></script>
 <script src="/boot.js"></script>
 </body>
 </html>

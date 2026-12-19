@@ -551,3 +551,49 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
 .bdoc-top b{font-size:12px;font-weight:600;word-break:break-word}
 .bdoc-top .sp{flex:1}
 @media(max-width:900px){.brain-stats{grid-template-columns:repeat(2,1fr)}.brain-grid{grid-template-columns:1fr}}
+
+/* ---------- PDF Playbook (CPR, option payoff, expectancy, setup scanner) ---------- */
+.playbook-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 10px 10px;align-items:start}
+.pb-card{display:flex;flex-direction:column;min-width:0}
+.frm3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.frm3 label{display:flex;flex-direction:column;gap:4px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);min-width:0}
+.pb-row{display:flex;align-items:flex-end;gap:6px;margin-bottom:7px;flex-wrap:wrap}
+.pbl{display:flex;flex-direction:column;gap:4px;flex:1 1 140px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);min-width:0}
+.pb-row .btn{white-space:nowrap}
+.pb-grid6{grid-template-columns:repeat(3,1fr)}
+.pb-verdict{margin-top:7px;font-size:11.5px;line-height:1.5;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#0b1a3088}
+.pb-verdict.pb-gold{color:var(--gold);border-color:#ffc85755;background:#ffc85710}
+.pb-verdict.pb-cy{color:var(--cy);border-color:#4fd1e855;background:#4fd1e810}
+.pb-plan{margin-top:9px}
+.pb-rules{display:grid;gap:5px;font-size:11px;line-height:1.5;color:#c3d2e6;border-top:1px dashed var(--line);padding-top:7px;margin-top:7px}
+.pb-rules b{color:var(--txt)}
+.op-preset{display:flex;gap:6px;margin-top:8px}
+.op-headrow,.op-leg{display:grid;grid-template-columns:22px 66px 52px minmax(58px,1fr) minmax(58px,1fr);gap:5px;align-items:center}
+.op-headrow{margin-top:9px;padding:0 2px;font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.op-legs{display:grid;gap:5px;margin-top:4px}
+.op-leg .inp{padding:5px 6px;font-size:12px}
+.op-leg input[type=checkbox]{accent-color:var(--cy);cursor:pointer;width:14px;height:14px;justify-self:center}
+.op-leg.off{opacity:.42}
+.op-leg.off select,.op-leg.off input[type=number]{cursor:not-allowed}
+.opout{margin-top:9px}
+.opout .rk-grid{grid-template-columns:repeat(3,1fr)}
+.opout .pb-be{font-size:11px}
+.opchart{width:100%;height:140px;display:block;margin-top:9px;border:1px solid var(--line);border-radius:9px;background:#071426}
+.opnote{margin-top:8px;font-size:11px;line-height:1.5;color:var(--mut)}
+.opnote b{color:var(--txt)}
+.pb-tblwrap{margin-top:8px;max-height:185px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.pb-tbl{min-width:230px}
+.pb-tbl td,.pb-tbl th{padding:4px 7px}
+.pb-formula{margin-top:10px;border-top:1px dashed var(--line);padding-top:7px;font-size:11.5px;line-height:1.5}
+.pb-formula b{font-family:var(--mono);color:var(--cy);font-size:12.5px}
+.pbscanout{min-width:0}
+#pbScanMode{width:auto;padding:4px 7px;font-size:12px}
+@media(max-width:1180px){
+  .playbook-grid{grid-template-columns:1fr 1fr}
+  .playbook-grid>.p:last-child{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .playbook-grid{grid-template-columns:1fr;padding:0 8px 8px;gap:8px}
+  .playbook-grid>.p:last-child{grid-column:auto}
+  #pbScanMode{max-width:190px}
+}

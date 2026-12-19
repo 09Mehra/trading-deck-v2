@@ -47,6 +47,7 @@ function init() {
   bindLab();
   resetLab();
   bindDesk();
+  if (typeof bindPlaybook === 'function') bindPlaybook();
   bindMarket();
   bindScanner();
   bindPortfolio();

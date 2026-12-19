@@ -88,6 +88,10 @@ Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab k
 | Quick backtest | Koi bhi strategy chun kar last ~1000 candles par test (fees included, buy & hold se compare) |
 | Strategy Lab | 38 strategies + AI composite (36 classic + 2 NRC/WRC): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chat me us strategy ka entry, SL, target + full explanation**. Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain |
 | Market scanner | Ek click me poore watchlist par RSI, EMA trend, 20-bar breakout/breakdown, volume spike aur AI score; row par click = chart |
+| PDF Playbook · CPR + Straddle | Prev High/Low/Close (daily auto-fill) se Pivot, TC, BC, CPR width, width/ATR aur wide/tight verdict; wide-CPR day ke liye short straddle rules (Bank Nifty 10:05 entry, +40 pts per-leg SL, 3:10 exit; Nifty +50% SL variant) aur optional premium se ATM/BE planner |
+| PDF Playbook · Option Payoff | 9 presets — Bull Call / Bear Put (debit), Bear Call / Bull Put (credit), Long/Short Straddle, Long/Short Strangle, Iron Condor. 4 editable legs (Buy/Sell, CE/PE, strike, premium), lot size × lots, net debit/credit, breakevens, max profit/loss, payoff chart + table. Default premiums sirf BS example hain — actual premiums broker se daalein |
+| PDF Playbook · R-Multiple Expectancy | Van Tharp expectancy (R per trade), total R, breakeven win rate, edge aur ~return @1% risk; trade journal ke closed trades se auto-fill |
+| PDF Setups Scanner | Bollinger Band 1h hammer (lower band) / shooting star (upper band) — Watch/Confirmed + entry/SL/target; daily CPR wide/tight scan; 5m opening gap setups (Full Gap Up, Full Gap Down, Failed Gap Up) with trigger/SL/target/status; row click = chart |
 | Paper portfolio | $10,000 virtual balance, live price par long/short, SL/TP auto-close, live P&L, equity curve, win rate; browser me save. **India symbols INR me quote hote hain aur live USD/INR rate se USD accounting hoti hai** |
 | Risk calculator | Capital (USD), risk %, entry, SL, target se position size, notional, leverage, R:R. Live price aur ATR se auto-fill; ek click me journal ya paper portfolio me bhejein. India symbol par entry/stop INR me hote hain aur size/risk USD me convert hoke dikhta hai (live USD/INR) |
 | Trade journal | Open/closed trades, P&L, win rate, avg R; browser localStorage me save; CSV export |
@@ -112,6 +116,19 @@ In sab par chart, AI signal, multi-timeframe, strategy backtests, scanner, alert
 
 > Indian prices **INR (₹)** me dikhte hain. Paper portfolio ka balance USD me hai, isliye NIFTY/stock position ka margin aur P&L live **USD/INR** rate se convert hoke balance me add hote hain — position ke meta me conversion rate dikhta hai.
 
+## PDF Playbook tools (options + risk + scanners)
+
+Aapke 11 attached PDFs ka useful material do jagah save/use hota hai:
+
+1. **AI Brain knowledge (`brain.db`)** — 11 distilled notes (quality investing, Van Tharp position sizing/R-multiples, Graham value investing, technical analysis basics, option basics, Bollinger Band option buying, wide-CPR Bank Nifty short straddle, time-decay short calls, spread strategies, Nifty/Bank Nifty short straddle rules, opening gap setups). AI chat aur signal inhe active knowledge docs ki tarah use karte hain. Notes ko AI Brain panel me ON/OFF/delete kar sakte hain.
+2. **Dashboard tools** — upar table me `PDF Playbook` cards aur `PDF Setups Scanner`:
+   - **CPR + Straddle Plan:** Prev High/Low/Close bharo ya symbol chun kar `↻ Daily se bharo` dabao. Formula: Pivot=(H+L+C)/3, BC=(H+L)/2, TC=2×Pivot−BC, width=|TC−BC|. Wide CPR filter approx `width ≥ 0.5 × ATR14` (tight/normal iske neeche). Market hours me aaj ka partial daily candle ignore hota hai. Optional combined straddle premium bharne par ATM ke aas-paas upper/lower breakeven aur max-profit points dikhte hain.
+   - **Option Payoff:** strategy preset chuno, `↻ ATM se strikes bharo` dabao, phir strikes/premiums/lot/lots edit karo. Calculator expiry payoff (costs se pehle) per leg `side × (intrinsic − premium) × lot size × lots` se nikalta hai; breakevens piecewise-linear payoff se exactly solve hote hain. **Live option chain feed nahi hai**, isliye premiums aapke broker ke hone chahiye (default values sirf Black-Scholes example hain: IV 15%, 7 din).
+   - **R-Multiple Expectancy:** E = Win% × AvgWinR − Loss% × AvgLossR. `📒 Journal se bharo` closed trades ke R-multiples (entry, SL, exit) se values bhar deta hai.
+   - **PDF Setups Scanner:** `Bollinger + Hammer/Star (1h)` — hammer tab jab lower wick lower Bollinger Band ke bahar ho aur close BB middle ke neeche; shooting star mirror. `Watch` = latest candle ka pattern, `Confirmed` = next candle ne pattern ke high/low ke paar close kiya. Target BB middle band (main pivot ka proxy). `CPR Wide/Tight (1d)` — completed daily candle se sab symbols ka CPR. `Gap Open Setups (5m)` — latest session ke first 5-min candle ko previous day high/low se compare karta hai (open≈low/high tolerance 12% of first-candle range); target = trigger ± first-candle range. Ye scans Yahoo/delta candles par depend karte hain; 5m India data 60 din ka hota hai.
+
+> Ye sab educational tools hain — real orders nahi lagte aur historical PDF examples guarantee nahi hain. Live options me slippage, IV crush aur events ko ignore na karein.
+
 ## Chart se LONG / SHORT paper trade
 
 1. Chart toolbar me **▲ Long** ya **▼ Short** dabayein.
@@ -130,7 +147,7 @@ In sab par chart, AI signal, multi-timeframe, strategy backtests, scanner, alert
 `config.json` me `provider` badlein:
 
 - **gemini** (default) — [aistudio.google.com/apikey](https://aistudio.google.com/apikey) se free key le kar `gemini_api_key` daalein. `gemini_model` me koi working flash model likhein (jaise `gemini-3.5-flash-lite`); khaali chhodne par server available model list se auto chunta hai. Purane retired models (jaise `gemini-2.5-flash` for new keys) 404 de sakte hain.
-- **deepseek** — [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) se key le kar `deepseek_api_key` daalein aur `provider` ko `"deepseek"` karein. Default model `deepseek-chat` hai; reasoning model ke liye `deepseek_model` me `deepseek-reasoner` likhein. Zyada tar keys ka balance paid hota hai (DeepSeek ke apne rates par).
+- **deepseek** — [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys) se key le kar `deepseek_api_key` daalein aur `provider` ko `"deepseek"` karein. Default model `deepseek-flash` hai (thinking mode default; accurate); behtar quality ke liye `deepseek_model` me `deepseek-v4-pro` likh sakte hain. Purane naam `deepseek-chat` / `deepseek-reasoner` 2026 me retire ho chuke hain. DeepSeek API paid hai — naye accounts ke liye koi pakka free credit nahi hai, balance top-up karna padta hai.
 - **ollama** (bilkul free/local) — [ollama.com](https://ollama.com) install karein, phir terminal me `ollama serve` aur `ollama pull llama3.2:3b`. Key ki zaroorat nahi. Bada model chahiye to `ollama_model` badal dein.
 - **openai** — `openai_api_key` daalein. OpenRouter/Groq jaise OpenAI-compatible endpoint ke liye `openai_base_url` aur `openai_model` badlein.
 - **anthropic** — `anthropic_api_key` aur `model` daalein.
@@ -187,6 +204,7 @@ app.js         watchlist, ticker, chart, signal, MTF, quick backtest, Strategy L
 desk.js        risk calculator + trade journal (+ CSV)
 market.js      price alerts, Telegram, funding/OI, order book, news
 scanner.js     market scanner (RSI, trend, breakout, volume spike)
+playbook.js    PDF Playbook: CPR + straddle planner, option payoff calculator, R-multiple expectancy, PDF setups scanner (Bollinger/CPR/Gap)
 portfolio.js   paper-trading portfolio + equity curve
 chat.js        AI chat panel + live context
 globe.js       3D globe (Three.js)
