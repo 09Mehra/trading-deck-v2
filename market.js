@@ -269,7 +269,10 @@ function renderDepth(d) {
 }
 
 /* ---------------------------------------------------------------- news ---- */
-let newsCat = 'all', newsBusy = false;
+let newsCat = 'all', newsBusy = false, newsItems = [], newsSel = null, newsAiView = '';
+const newsAiCache = new Map(), newsAiPending = new Map();
+function newsKey(it) { return it ? ((it.link || '') + '|' + (it.title || '')) : ''; }
+
 async function loadNews(force) {
   if (newsBusy) return;
   newsBusy = true;
@@ -289,19 +292,22 @@ async function loadNews(force) {
   }
 }
 function renderNews(items) {
+  newsItems = Array.isArray(items) ? items : [];
   const box = $('newsW');
   box.innerHTML = '';
-  if (!items.length) {
+  if (!newsItems.length) {
     box.innerHTML = '<div class="mut empty" style="padding:10px 8px">Is category me abhi news nahi mili.</div>';
     return;
   }
   const frag = document.createDocumentFragment();
-  items.forEach(it => {
+  newsItems.forEach((it, i) => {
     const a = document.createElement('a');
     a.className = 'news-item';
     a.href = it.link;
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
+    a.dataset.newsIdx = String(i);
+    a.title = 'Click karo: Hinglish AI summary + market par asar';
     const t = document.createElement('div');
     t.className = 'news-t';
     t.textContent = it.title;
@@ -312,11 +318,109 @@ function renderNews(items) {
     tag.textContent = it.cat === 'crypto' ? 'Crypto' : 'Markets';
     const meta = document.createElement('span');
     meta.textContent = `${it.src} \u00b7 ${ago(it.ts * 1000)}`;
-    m.append(tag, meta);
+    const hint = document.createElement('span');
+    hint.className = 'news-ai-hint';
+    hint.textContent = '\u2728 AI summary';
+    m.append(tag, meta, hint);
     a.append(t, m);
     frag.appendChild(a);
   });
   box.appendChild(frag);
+}
+
+/* ---- news click: Hinglish AI summary + market impact modal ---- */
+const NEWS_BIAS = {
+  bullish: { label: '\u25b2 Bullish bias', cls: 'up' },
+  bearish: { label: '\u25bc Bearish bias', cls: 'dn' },
+  volatile: { label: '\u26a1 Volatile', cls: 'gold' },
+  neutral: { label: '\u25c6 Neutral', cls: 'mut' }
+};
+function newsParas(txt) {
+  return String(txt || '').split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
+}
+function openNewsModal(it) {
+  if (!it || !$('newsModal')) return;
+  newsSel = it;
+  const modal = $('newsModal');
+  $('nmTitle').textContent = it.title || '';
+  $('nmTag').textContent = it.cat === 'crypto' ? 'Crypto' : 'Markets';
+  $('nmTag').className = 'tag ' + (it.cat === 'crypto' ? 'cy' : 'gold');
+  $('nmMeta').textContent = [it.src, ago(it.ts * 1000)].filter(Boolean).join(' \u00b7 ');
+  const link = $('nmLink');
+  if (it.link) { link.href = it.link; link.style.display = ''; } else { link.style.display = 'none'; link.removeAttribute('href'); }
+  const ex = $('nmExcerpt'), exTxt = $('nmExcerptTxt');
+  if (it.summary) { ex.style.display = ''; exTxt.textContent = it.summary; } else { ex.style.display = 'none'; exTxt.textContent = ''; }
+  modal.classList.add('on');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('nm-open');
+  showNewsAi(it, false);
+}
+function closeNewsModal() {
+  const modal = $('newsModal');
+  if (!modal || !modal.classList.contains('on')) return;
+  modal.classList.remove('on');
+  modal.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('nm-open');
+  newsAiView = '';
+  newsSel = null;
+}
+function renderNewsAi(d) {
+  const body = $('nmBody');
+  const b = NEWS_BIAS[d.bias] || NEWS_BIAS.neutral;
+  const assets = (Array.isArray(d.assets) ? d.assets : []).map(a => `<span class="nm-chip">${esc(a)}</span>`).join('');
+  body.innerHTML = `
+    <div class="nm-src"><span class="tag cy">\u2728 AI Summary</span><span class="mut">Hinglish \u00b7 sirf is news item par based</span></div>
+    <div class="nm-biasrow">
+      <span class="nm-bias ${b.cls}">${b.label}</span>
+      ${d.headline ? `<span class="nm-hl">${esc(d.headline)}</span>` : ''}
+    </div>
+    <div class="nm-sec"><h4>\ud83d\udcf0 News me kya hai</h4>${newsParas(d.what) || '<p class="mut">\u2014</p>'}</div>
+    ${d.impact ? `<div class="nm-sec"><h4>\ud83d\udcc8 Market par kya asar ho sakta hai</h4>${newsParas(d.impact)}</div>` : ''}
+    ${assets ? `<div class="nm-sec"><h4>\ud83c\udfaf Kaunse markets / sectors affect ho sakte hain</h4><div class="nm-chips">${assets}</div></div>` : ''}
+    ${d.watch ? `<div class="nm-sec nm-watch"><h4>\ud83d\udc40 Kya dekhna / dhyan rakhna hai</h4>${newsParas(d.watch)}</div>` : ''}
+    <div class="nm-note">${d.note ? esc(d.note) + ' ' : ''}Ye summary AI-generated hai aur sirf di gayi headline/excerpt par based hai \u2014 details original article me confirm karein. Educational only, financial advice nahi.</div>`;
+  $('nmRetry').disabled = false;
+}
+async function fetchNewsSummary(it, force) {
+  const key = newsKey(it);
+  if (!force && newsAiCache.has(key)) return newsAiCache.get(key);
+  if (!force && newsAiPending.has(key)) return newsAiPending.get(key);
+  const p = (async () => {
+    const r = await fetch('/api/news/summary', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: it.title, link: it.link, src: it.src, cat: it.cat, ts: it.ts, summary: it.summary || '', force: !!force })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
+    return j;
+  })();
+  newsAiPending.set(key, p);
+  try {
+    const data = await p;
+    if (newsAiCache.size >= 80) newsAiCache.delete(newsAiCache.keys().next().value);
+    newsAiCache.set(key, data);
+    return data;
+  } finally {
+    newsAiPending.delete(key);
+  }
+}
+async function showNewsAi(it, force) {
+  const key = newsKey(it);
+  newsAiView = key;
+  const body = $('nmBody'), retry = $('nmRetry');
+  if (!force && newsAiCache.has(key)) { renderNewsAi(newsAiCache.get(key)); return; }
+  retry.disabled = true;
+  body.innerHTML = `<div class="nm-load"><div class="nm-spin"></div><div><b>AI is news ko samajh raha hai\u2026</b><span class="mut">Hinglish me summary + market par asar ban raha hai (5\u201315 sec lag sakte hain).</span></div></div>`;
+  try {
+    const data = await fetchNewsSummary(it, force);
+    if (newsAiView !== key) return;
+    renderNewsAi(data);
+  } catch (e) {
+    if (newsAiView !== key) return;
+    body.innerHTML = `<div class="nm-err"><b>Summary nahi ban payi:</b> ${esc(e && e.message ? e.message : e)}<div class="mut" style="margin-top:5px">Neeche se original article khol sakte ho, ya \u201c\u21bb Dobara summary\u201d try karo.</div></div>`;
+    retry.disabled = false;
+  }
 }
 function bindNews() {
   $('newsTabs').addEventListener('click', e => {
@@ -327,6 +431,26 @@ function bindNews() {
     loadNews();
   });
   $('newsRefresh').onclick = () => loadNews(true);
+  $('newsW').addEventListener('click', e => {
+    const a = e.target.closest('a.news-item');
+    if (!a) return;
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return; // new tab me kholne do
+    e.preventDefault();
+    const it = newsItems[+a.dataset.newsIdx];
+    if (it) openNewsModal(it);
+  });
+  const modal = $('newsModal');
+  if (modal) {
+    modal.addEventListener('click', e => {
+      if (e.target.closest('[data-nm-close]')) { closeNewsModal(); return; }
+      if (e.target.closest('#nmRetry')) {
+        if (newsSel && !$('nmRetry').disabled) showNewsAi(newsSel, true);
+      }
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && modal.classList.contains('on')) closeNewsModal();
+    });
+  }
 }
 
 function bindMarket() {
