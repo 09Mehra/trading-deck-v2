@@ -349,7 +349,7 @@
     </div>
     <div class="p newspanel">
       <div class="phead">
-        <h2>Market news</h2>
+        <h2>Market news <span class="sub">click news → AI Hinglish summary + market impact</span></h2>
         <div class="news-tabs" id="newsTabs">
           <button data-cat="all" class="on">All</button><button data-cat="markets">Markets</button><button data-cat="crypto">Crypto</button>
         </div>
@@ -361,6 +361,24 @@
 </main>
 
 <footer class="disc">Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta. Trade me stop-loss zaroor lagayein aur ek trade me capital ka 1–2% se zyada risk na lein.</footer>
+
+<!-- ================= AI news summary modal ================= -->
+<div id="newsModal" class="nmodal" aria-hidden="true">
+  <div class="nm-back" data-nm-close></div>
+  <div class="nm-card" role="dialog" aria-modal="true" aria-labelledby="nmTitle">
+    <div class="nm-top">
+      <div class="nm-kicker"><span class="tag gold" id="nmTag">Markets</span><span class="mut" id="nmMeta"></span></div>
+      <button class="xbtn" type="button" data-nm-close title="Band karo (Esc)" aria-label="Band karo">✕</button>
+    </div>
+    <h3 class="nm-title" id="nmTitle"></h3>
+    <div class="nm-excerpt" id="nmExcerpt" style="display:none"><b>News feed excerpt</b><span id="nmExcerptTxt"></span></div>
+    <div class="nm-body" id="nmBody"></div>
+    <div class="nm-foot">
+      <a class="btn ghost sm" id="nmLink" target="_blank" rel="noopener noreferrer">🔗 Original article kholo</a>
+      <button class="btn ghost sm" id="nmRetry" type="button" title="Nayi AI summary banao">↻ Dobara summary</button>
+    </div>
+  </div>
+</div>
 
 <div id="toasts"></div>
 

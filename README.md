@@ -1,6 +1,6 @@
 # Trading Command Deck
 
-Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold - live charts, AI signal, multi-timeframe confluence, 38 strategy backtests (36 classic + 2 NRC/WRC), market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news - sab ek jagah.
+Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold - live charts, AI signal, multi-timeframe confluence, 38 strategy backtests (36 classic + 2 NRC/WRC), market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news (click any news → AI Hinglish summary + market impact) - sab ek jagah.
 
 > Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta.
 
@@ -99,7 +99,7 @@ Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab k
 | Funding & OI | Delta Exchange ka mark price, funding rate (annualised ke saath), open interest, 24h range |
 | Live order book | Delta Exchange ke top 8 bids/asks, spread aur bid/ask imbalance (2.5s refresh) |
 | Global markets | 3D globe (drag/zoom/tap city -> chart), 24h session timeline, city clocks, market open/closed |
-| Market news | RSS se latest markets + crypto news, category tabs, har 3 minute refresh |
+| Market news | RSS se latest markets + crypto news, category tabs, har 3 minute refresh; **kisi bhi news par click → Hinglish AI summary + market par asar ka modal** (bias, affected sectors, kya dekhna hai) |
 | AI Assistant | `/` dabayein ya 💬 button; chart, signal, MTF, lab, risk, paper portfolio aur selected strategy plan ka live context AI ko milta hai |
 | Video → Text | Local Whisper se kisi bhi video/audio ka transcript — live text, timestamps, copy aur .txt download (100% local) |
 
@@ -128,6 +128,21 @@ Aapke 11 attached PDFs ka useful material do jagah save/use hota hai:
    - **PDF Setups Scanner:** `Bollinger + Hammer/Star (1h)` — hammer tab jab lower wick lower Bollinger Band ke bahar ho aur close BB middle ke neeche; shooting star mirror. `Watch` = latest candle ka pattern, `Confirmed` = next candle ne pattern ke high/low ke paar close kiya. Target BB middle band (main pivot ka proxy). `CPR Wide/Tight (1d)` — completed daily candle se sab symbols ka CPR. `Gap Open Setups (5m)` — latest session ke first 5-min candle ko previous day high/low se compare karta hai (open≈low/high tolerance 12% of first-candle range); target = trigger ± first-candle range. Ye scans Yahoo/delta candles par depend karte hain; 5m India data 60 din ka hota hai.
 
 > Ye sab educational tools hain — real orders nahi lagte aur historical PDF examples guarantee nahi hain. Live options me slippage, IV crush aur events ko ignore na karein.
+
+## News → AI Hinglish summary
+
+Market news panel me kisi bhi news par **click** karo (Ctrl/Cmd+click se seedha article new tab me khulega). Ek modal khulta hai jisme:
+
+- Feed ka **excerpt** (agar RSS description mila ho), original headline, source aur time.
+- **AI summary (Hinglish):** `📰 News me kya hai` (news kya keh rahi hai), `📈 Market par kya asar ho sakta hai` (Nifty/Bank Nifty/Sensex, sectors/stocks, crypto/forex/gold par possible impact), **bias chip** (Bullish / Bearish / Neutral / Volatile), affected markets ke chips, aur `👀 Kya dekhna / dhyan rakhna hai`.
+- **🔗 Original article kholo** link aur **↻ Dobara summary** button (fresh summary generate karta hai).
+- `Esc`, `✕` ya backdrop click se band.
+
+Kaam kaise karta hai: browser `POST /api/news/summary` par news ka title/excerpt/source bhejta hai; server aapke configured AI provider (Gemini/DeepSeek/Anthropic/OpenAI/Ollama) se strict JSON format me Hinglish summary mangwata hai (`server.py` me `NEWS_AI_SYS` prompt). Prompt AI ko sirf di gayi news ke facts use karne, numbers na banane aur buy/sell calls na dene ke liye kehta hai — excerpt na hone par wo clearly batata hai ki assessment headline-based hai.
+
+- Summary **server memory me cache** hoti hai (per news link/title, max 80 items) aur browser me bhi — dobara click par turant khulti hai. `↻ Dobara summary` cache bypass karke nayi banata hai.
+- AI key active honi chahiye (`AI · gemini` badge); provider fail ho to modal me error + retry + original article link dikhta hai.
+- Ye AI-generated summary hai, financial advice nahi — details original article me confirm karein.
 
 ## Chart se LONG / SHORT paper trade
 
@@ -202,7 +217,7 @@ style.css      dark neon theme + responsive layout
 core.js        helpers, symbols/cities, indicators, 38 strategies + 2 NRC/WRC + backtest
 app.js         watchlist, ticker, chart, signal, MTF, quick backtest, Strategy Lab, sessions
 desk.js        risk calculator + trade journal (+ CSV)
-market.js      price alerts, Telegram, funding/OI, order book, news
+market.js      price alerts, Telegram, funding/OI, order book, news + AI news summary modal
 scanner.js     market scanner (RSI, trend, breakout, volume spike)
 playbook.js    PDF Playbook: CPR + straddle planner, option payoff calculator, R-multiple expectancy, PDF setups scanner (Bollinger/CPR/Gap)
 portfolio.js   paper-trading portfolio + equity curve
@@ -216,7 +231,7 @@ requirements.txt
 
 ## API endpoints (local)
 
-`/api/prices`, `/api/candles?src=delta|fx|in&sym=...&tf=5m|15m|30m|1h|4h|1d&limit=...`, `/api/funding`, `/api/depth?symbol=BTCUSD`, `/api/news?cat=all|markets|crypto&limit=60`, `/api/status`, `/api/chat` (POST), `/api/telegram` (POST `{"text": "..."}`).
+`/api/prices`, `/api/candles?src=delta|fx|in&sym=...&tf=5m|15m|30m|1h|4h|1d&limit=...`, `/api/funding`, `/api/depth?symbol=BTCUSD`, `/api/news?cat=all|markets|crypto&limit=60`, `POST /api/news/summary` (`{title, link, src, cat, ts, summary, force}` → Hinglish AI summary JSON), `/api/status`, `/api/chat` (POST), `/api/telegram` (POST `{"text": "..."}`).
 
 Brain: `POST /api/brain/signal` (record signal + insight), `GET /api/brain/summary`, `POST /api/brain/refresh` (evaluate pending), `POST /api/brain/knowledge` (`{title, tags, text, source}`), `DELETE /api/brain/knowledge/<id>`, `POST /api/brain/knowledge/<id>/toggle`, `GET /api/brain/search?q=...&limit=6`.
 

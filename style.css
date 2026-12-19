@@ -597,3 +597,63 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
   .playbook-grid>.p:last-child{grid-column:auto}
   #pbScanMode{max-width:190px}
 }
+
+/* ---------- AI news summary modal ---------- */
+.news-ai-hint{
+  margin-left:auto;font-size:10px;color:var(--violet);border:1px solid #a78bfa44;background:#a78bfa10;
+  border-radius:999px;padding:1px 6px;white-space:nowrap;transition:.15s;
+}
+.news-item:hover .news-ai-hint{border-color:#a78bfa88;background:#a78bfa22}
+body.nm-open{overflow:hidden}
+.nmodal{position:fixed;inset:0;z-index:65;display:none;align-items:flex-start;justify-content:center;padding:5vh 12px 24px;overflow-y:auto}
+.nmodal.on{display:flex}
+.nm-back{position:fixed;inset:0;background:#02060fd0;backdrop-filter:blur(4px)}
+.nm-card{
+  position:relative;width:min(680px,100%);margin:auto 0;background:#0a1628fb;border:1px solid #4fd1e855;border-radius:14px;
+  box-shadow:0 18px 60px #000d,0 0 40px #4fd1e81f;padding:14px 16px 12px;display:flex;flex-direction:column;gap:9px;
+  animation:nmpop .22s ease-out;
+}
+@keyframes nmpop{from{transform:translateY(14px) scale(.98);opacity:0}}
+.nm-top{display:flex;align-items:center;gap:8px}
+.nm-kicker{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;min-width:0}
+.nm-top .xbtn{margin-left:auto;font-size:14px;padding:4px 8px}
+.nm-title{margin:0;font-size:16.5px;line-height:1.4;font-weight:600;letter-spacing:.01em}
+.nm-excerpt{font-size:12px;line-height:1.55;color:var(--mut);background:#0b1a30;border:1px dashed var(--line);border-radius:9px;padding:7px 9px}
+.nm-excerpt b{color:var(--txt);font-weight:600;font-size:10px;letter-spacing:.07em;text-transform:uppercase;display:block;margin-bottom:2px}
+.nm-body{display:flex;flex-direction:column;gap:8px;min-height:110px}
+.nm-src{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px}
+.nm-load{display:flex;align-items:center;gap:11px;padding:16px 6px;font-size:13px}
+.nm-load b{display:block;font-size:13.5px}
+.nm-load .mut{font-size:11.5px;display:block;margin-top:2px}
+.nm-spin{width:26px;height:26px;flex:0 0 26px;border-radius:50%;border:2.5px solid #1d3557;border-top-color:var(--cy);animation:nmspin .8s linear infinite}
+@keyframes nmspin{to{transform:rotate(360deg)}}
+.nm-err{color:#ffb3c0;background:#ff5c7a14;border:1px solid #ff5c7a55;border-radius:10px;padding:10px 11px;font-size:12.5px;line-height:1.55}
+.nm-biasrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nm-bias{
+  display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:#0b1a30;white-space:nowrap;
+}
+.nm-bias.up{color:var(--buy);border-color:#3ddc9766;background:#3ddc9712}
+.nm-bias.dn{color:var(--sell);border-color:#ff5c7a66;background:#ff5c7a12}
+.nm-bias.gold{color:var(--gold);border-color:#ffc85766;background:#ffc85712}
+.nm-bias.mut{color:var(--mut)}
+.nm-hl{font-size:13px;color:#d7e4f5;font-weight:500;line-height:1.4}
+.nm-sec{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 11px}
+.nm-sec h4{margin:0 0 4px;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--cy);font-weight:700}
+.nm-sec p{margin:0 0 5px;font-size:13px;line-height:1.6;color:#dbe7f6}
+.nm-sec p:last-child{margin-bottom:0}
+.nm-watch{border-color:#ffc85744;background:#ffc8570a}
+.nm-watch h4{color:var(--gold)}
+.nm-chips{display:flex;flex-wrap:wrap;gap:5px}
+.nm-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid #4fd1e844;background:#4fd1e810;color:var(--cy);white-space:nowrap}
+.nm-note{font-size:10.5px;line-height:1.5;color:var(--mut);border-top:1px dashed var(--line);padding-top:7px}
+.nm-foot{display:flex;gap:7px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);padding-top:9px}
+.nm-foot .btn{text-decoration:none}
+.nm-foot #nmRetry{margin-left:auto}
+@media(max-width:760px){
+  .nmodal{padding:12px 8px 20px}
+  .nm-card{padding:12px 11px 10px;border-radius:12px}
+  .nm-title{font-size:15px}
+  .nm-foot #nmRetry{margin-left:0}
+  .news-ai-hint{font-size:9.5px}
+}

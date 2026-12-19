@@ -1034,6 +1034,175 @@ def news():
 
 
 # ---------------------------------------------------------------------------
+# AI news summary (Hinglish: news kya hai + market par kya asar ho sakta hai)
+# ---------------------------------------------------------------------------
+NEWS_AI_CACHE = {}
+NEWS_AI_MAX = 80
+NEWS_AI_SYS = (
+    "You are a market-news explainer for an Indian retail trader's dashboard. You will get ONE news item as JSON "
+    "(headline, source, category, published, excerpt, link).\n"
+    "Explain it in simple Hinglish - Hindi written in Roman script mixed with normal English trading terms, "
+    "the way Indian traders talk (e.g. 'Nifty par pressure ban sakta hai', 'rate cut se banking stocks ko support milega').\n"
+    "Rules:\n"
+    "- Use ONLY facts present in the given item. Never invent numbers, levels, dates, prices, quotes or events.\n"
+    "- If the excerpt is missing or vague, say clearly that the assessment is based on the headline and details should be "
+    "confirmed from the original article.\n"
+    "- Do not give buy/sell calls or target prices. Talk about likely market impact, which sectors/assets may react, risks, "
+    "and what to watch.\n"
+    "- Reply with ONLY one valid JSON object (no markdown, no code fences, no extra text) with exactly these keys:\n"
+    '  "headline": short Hinglish headline (max 12 words),\n'
+    '  "what": 2-4 simple sentences on what happened / what the news says,\n'
+    '  "impact": 2-4 sentences on how it may affect the market - Indian indices (Nifty 50, Bank Nifty, Sensex), sectors/stocks, '
+    'crypto, forex, gold/commodities as relevant; short-term vs positional view,\n'
+    '  "bias": one word - "bullish", "bearish", "neutral" or "volatile" (overall market bias from this news),\n'
+    '  "assets": array of 2-5 affected markets/sectors/assets as short strings (e.g. "Nifty 50", "Banking", "Crude oil", "Bitcoin"),\n'
+    '  "watch": 1-2 sentences on what a trader should watch or be careful about (no buy/sell advice),\n'
+    '  "note": one short line disclaimer in Hinglish.\n'
+)
+
+
+def _news_key(link, title):
+    return hashlib.sha1(((link or '') + '|' + (title or '')).encode('utf-8', 'ignore')).hexdigest()[:24]
+
+
+def _ai_complete(system, user_text):
+    """Single-turn AI reply using the configured provider. Returns (text, error, status)."""
+    prov = resolve_provider()
+    gk = get_key('gemini_api_key', 'GEMINI_API_KEY')
+    dk = get_key('deepseek_api_key', 'DEEPSEEK_API_KEY')
+    ak = get_key('anthropic_api_key', 'ANTHROPIC_API_KEY')
+    ok_ = get_key('openai_api_key', 'OPENAI_API_KEY')
+    m = [{'role': 'user', 'content': user_text}]
+    try:
+        if prov == 'gemini':
+            r = _chat_gemini(gk, system, m)
+        elif prov == 'deepseek':
+            r = _chat_deepseek(dk, system, m)
+        elif prov == 'anthropic':
+            r = _chat_anthropic(ak, system, m)
+        elif prov in ('openai', 'ollama'):
+            r = _chat_openai_like(prov, ok_, system, m)
+        else:
+            return None, 'Unknown AI provider. config.json me gemini / deepseek / anthropic / openai / ollama me se ek chunein.', 400
+    except requests.Timeout:
+        return None, 'AI ne time par jawab nahi diya (timeout). Dobara try karein.', 504
+    except requests.RequestException as e:
+        return None, 'Network problem: ' + str(e), 502
+    except Exception as e:
+        return None, str(e), 500
+    if isinstance(r, tuple):
+        resp, code = r[0], r[1]
+    else:
+        resp, code = r, 200
+    data = resp.get_json(silent=True) or {}
+    if code != 200 or not data.get('reply'):
+        return None, data.get('error') or 'AI se jawab nahi mila.', code if code != 200 else 500
+    return data['reply'], None, 200
+
+
+def _ai_clean(v, limit):
+    return re.sub(r'\s+', ' ', str(v or '')).strip()[:limit].rstrip()
+
+
+def _parse_news_ai(text):
+    raw = (text or '').strip()
+    if not raw:
+        return None
+    s = raw
+    if s.startswith('```'):
+        s = re.sub(r'^```[A-Za-z]*\s*', '', s)
+        s = re.sub(r'\s*```\s*$', '', s)
+    obj = None
+    a, b = s.find('{'), s.rfind('}')
+    if a != -1 and b > a:
+        cand = s[a:b + 1]
+        for attempt in (cand, re.sub(r',\s*([}\]])', r'\1', cand)):
+            try:
+                obj = json.loads(attempt)
+                break
+            except Exception:
+                obj = None
+    if not isinstance(obj, dict):
+        return {'headline': '', 'what': _ai_clean(raw, 1500), 'impact': '', 'bias': 'neutral',
+                'assets': [], 'watch': '', 'note': '', 'fallback': True}
+
+    def txt(k, limit):
+        v = obj.get(k)
+        if isinstance(v, list):
+            v = ' '.join(str(x) for x in v)
+        return _ai_clean(v, limit)
+
+    def arr(k, limit=6):
+        v = obj.get(k)
+        if isinstance(v, str):
+            v = [x.strip() for x in re.split(r'[,\n]', v) if x.strip()]
+        if not isinstance(v, list):
+            return []
+        return [_ai_clean(x, 46) for x in v[:limit] if str(x).strip()]
+
+    bias_raw = str(obj.get('bias') or '').lower()
+    if 'volat' in bias_raw or 'mixed' in bias_raw:
+        bias = 'volatile'
+    elif 'bull' in bias_raw or 'positive' in bias_raw:
+        bias = 'bullish'
+    elif 'bear' in bias_raw or 'negative' in bias_raw:
+        bias = 'bearish'
+    else:
+        bias = 'neutral'
+    return {
+        'headline': txt('headline', 150),
+        'what': txt('what', 950),
+        'impact': txt('impact', 950),
+        'bias': bias,
+        'assets': arr('assets'),
+        'watch': txt('watch', 450),
+        'note': txt('note', 220),
+    }
+
+
+@app.route('/api/news/summary', methods=['POST'])
+def news_summary():
+    d = request.get_json(silent=True) or {}
+    title = _clean_text(str(d.get('title') or ''), 300)
+    link = str(d.get('link') or '').strip()[:700]
+    if not link.startswith(('http://', 'https://')):
+        link = ''
+    if not title:
+        return jsonify({'error': 'News item adhura hai (title nahi mila).'}), 400
+    src = _clean_text(str(d.get('src') or ''), 60)
+    cat = 'crypto' if str(d.get('cat') or '') == 'crypto' else 'markets'
+    excerpt = _clean_text(str(d.get('summary') or ''), 450)
+    try:
+        ts = int(d.get('ts') or 0)
+    except (TypeError, ValueError):
+        ts = 0
+    when = datetime.fromtimestamp(ts, timezone.utc).strftime('%Y-%m-%d %H:%M UTC') if ts > 0 else ''
+    force = d.get('force') is True or str(d.get('force')).lower() in ('1', 'true', 'yes')
+    key = _news_key(link, title)
+    if not force and key in NEWS_AI_CACHE:
+        out = dict(NEWS_AI_CACHE[key])
+        out['cached'] = True
+        return jsonify(out)
+    item_json = json.dumps({
+        'headline': title, 'source': src, 'category': cat, 'published': when,
+        'excerpt': excerpt or '(no excerpt available - headline only)', 'link': link,
+    }, ensure_ascii=False)
+    text, err, code = _ai_complete(NEWS_AI_SYS, 'NEWS ITEM (JSON):\n' + item_json)
+    if err:
+        return jsonify({'error': err}), code
+    parsed = _parse_news_ai(text)
+    if not parsed or not (parsed.get('what') or parsed.get('headline')):
+        return jsonify({'error': 'AI ka jawab samajh nahi aaya. Dobara try karein.'}), 502
+    parsed.update({'title': title, 'link': link, 'src': src, 'cat': cat, 'ts': ts})
+    NEWS_AI_CACHE[key] = parsed
+    while len(NEWS_AI_CACHE) > NEWS_AI_MAX:
+        NEWS_AI_CACHE.pop(next(iter(NEWS_AI_CACHE)))
+    out = dict(parsed)
+    out['cached'] = False
+    return jsonify(out)
+
+
+# ---------------------------------------------------------------------------
 # AI Brain: persistent memory (signals + outcomes + knowledge base)
 # ---------------------------------------------------------------------------
 _BRAIN_EVAL = {'running': False, 'last': 0.0}
