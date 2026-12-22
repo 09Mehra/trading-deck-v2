@@ -427,6 +427,37 @@
     }
     if (clouds) clouds.material.uniforms.T.value = tt * .004;
     if (earth.material.uniforms.uCam) earth.material.uniforms.uCam.value.copy(g.worldToLocal(tv.copy(cam.position)));
+    
+    // 3000 points move astronaut feature
+    const astronautBtn = document.getElementById('astronautBtn');
+    let dailyPoints = 0;
+    let astronautShown = false;
+    astronautBtn.addEventListener('click', () => {
+      dailyPoints += 1000; // simulate 1000 point move per click
+      if (Math.abs(dailyPoints) >= 3000 && !astronautShown) {
+        showAstronaut();
+      }
+    });
+    
+    function showAstronaut() {
+      astronautShown = true;
+      astronautBtn.innerHTML = '✅ Astronaut landed!';
+      astronautBtn.style.color = '#4fd1e8';
+      astronautBtn.style.pointerEvents = 'none';
+      // Create astronaut visual
+      const astronautDiv = document.createElement('div');
+      astronautDiv.style.position = 'absolute';
+      astronautDiv.style.bottom = '20px';
+      astronautDiv.style.left = '50%';
+      astronautDiv.style.transform = 'translateX(-50%)';
+      astronautDiv.style.background = 'rgba(8,19,36,0.8)';
+      astronautDiv.style.padding = '10px 20px';
+      astronautDiv.style.borderRadius = '8px';
+      astronautDiv.style.color = '#3ddc97';
+      astronautDiv.innerHTML = '🚀 Astronaut landed! Market moved 3000pts';
+      const globeDiv = document.querySelector('#globe').parentElement;
+      if (globeDiv) globeDiv.appendChild(astronautDiv);
+    }
     R.render(sc, cam);
     requestAnimationFrame(loop);
   })();

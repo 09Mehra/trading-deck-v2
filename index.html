@@ -52,6 +52,12 @@
           <div id="tdcOhlc" class="tdcohlc" hidden></div>
           <div id="tdcMsg" class="tdcmsg" hidden></div>
         </div>
+        <!-- strategy click → chart par trade plan (Entry/SL/Target + logic + history) -->
+        <div id="tradePlan" class="tp" hidden aria-label="Strategy trade plan on chart">
+          <div class="tp-head" id="tpHead"></div>
+          <div class="tp-canvas"><canvas id="tpCanvas"></canvas></div>
+          <div class="tp-info" id="tpInfo"></div>
+        </div>
         <div id="qp" class="qp" data-side="long" hidden>
           <div class="qp-head">
             <b id="qpTitle">Quick LONG</b>
@@ -342,7 +348,7 @@
   <!-- ================= globe + news ================= -->
   <section class="news">
     <div class="p">
-      <div class="phead"><h2>Global markets</h2><span class="mut">live sessions · tap a city</span></div>
+      <div class="phead"><h2>Global markets</h2><span class="mut">live sessions · tap a city · <span id="astronautBtn" style="font-size:12px;cursor:pointer;color:#3ddc97;text-decoration:underline;">🚀 3000pt move</span></span></div>
       <div id="globe"></div>
       <div id="sessBar" class="sessbar"></div>
       <div id="sess" class="sess"></div>
@@ -412,6 +418,7 @@ if (location.protocol === 'file:') {
 <script src="/globe.js"></script>
 <script src="/brain.js"></script>
 <script src="/playbook.js"></script>
+<script src="/tradeplan.js"></script>
 <script src="/boot.js"></script>
 </body>
 </html>

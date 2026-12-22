@@ -229,6 +229,7 @@ function renderChart() {
 }
 function chart(tvSym) {
   if (!tvSym) return;
+  if (typeof tpHide === 'function') tpHide();
   chartSym = tvSym;
   renderChart();
 }
@@ -351,6 +352,7 @@ function setTf(t) {
   saveState();
   renderChart(); renderMTF();
   signal(); mtfLoad();
+  if (typeof tpHide === 'function') tpHide();
   lastStrategyPlan = null;
   $('labOut').innerHTML = '<p class="mut">Naya timeframe \u2014 dobara \u201cLive chart analyze karo\u201d dabayein.</p>';
   $('labSym').textContent = '';
@@ -374,6 +376,7 @@ function pick(n) {
   if (typeof pollDepth === 'function') pollDepth();
   if (typeof syncAlertPricePlaceholder === 'function') syncAlertPricePlaceholder();
   if (typeof ppOnSymbolChange === 'function') ppOnSymbolChange();
+  if (typeof tpHide === 'function') tpHide();
   signal(); mtfLoad(true);
   lastStrategyPlan = null;
   $('labOut').innerHTML = '<p class="mut">Naya symbol \u2014 dobara \u201cLive chart analyze karo\u201d dabayein.</p>';
@@ -426,6 +429,7 @@ let labRows = [], labCtx = null, lastStrategyPlan = null;
 
 function resetLab() {
   labRows = []; labCtx = null; lastStrategyPlan = null;
+  if (typeof tpHide === 'function') tpHide();
   $('labOut').innerHTML = `<p class="mut">Button dabao \u2014 ${SN.length} strategies live candles par chalenge aur backtest + trade plan milega.</p>`;
   $('labSym').textContent = '';
 }
@@ -450,14 +454,14 @@ function labPlanFor(name) {
 }
 
 function explainStrategy(name) {
-  const data = labPlanFor(name);
+  const data = (typeof stratPlanInfo === 'function' ? stratPlanInfo(name) : null) || labPlanFor(name);
   if (!data) { toast('Pehle \u201cLive chart analyze karo\u201d dabao, phir kisi strategy par click karein.', 'warn'); return; }
   const { r, ctx, live, a, slDist, plan } = data;
   const sigTxt = r.now > 0 ? '\ud83d\udfe2 BUY' : r.now < 0 ? '\ud83d\udd34 SELL' : '\u26aa NEUTRAL / WAIT';
   const cap = num($('rkCap').value), rp = num($('rkRisk').value);
   const riskAmt = cap > 0 && rp > 0 ? cap * rp / 100 : null;
   const qty = riskAmt ? riskAmt / slDist : null;
-  lastStrategyPlan = {
+  lastStrategyPlan = data.record || {
     strategy: name, symbol: ctx.sym, timeframe: ctx.tf,
     signal: r.now > 0 ? 'BUY' : r.now < 0 ? 'SELL' : 'NEUTRAL',
     logic: SDESC[name] || '',
@@ -543,7 +547,14 @@ function explainStrategy(name) {
 function bindLab() {
   $('labOut').addEventListener('click', e => {
     const tr = e.target.closest('[data-strat]');
-    if (tr) explainStrategy(tr.dataset.strat);
+    if (!tr) return;
+    const name = tr.dataset.strat;
+    if (typeof showTradePlan === 'function' && showTradePlan(name)) {
+      $('labOut').querySelectorAll('tr.strat-row.sel').forEach(x => x.classList.remove('sel'));
+      tr.classList.add('sel');
+      return;
+    }
+    explainStrategy(name);
   });
   $('lab').onclick = async () => {
     const btn = $('lab'), out = $('labOut');
@@ -553,6 +564,7 @@ function bindLab() {
     btn.textContent = '\u23f3 Analyze ho raha hai\u2026';
     out.textContent = 'Live chart par saari strategies chal rahi hain\u2026';
     labRows = []; labCtx = null; lastStrategyPlan = null;
+    if (typeof tpHide === 'function') tpHide();
     try {
       const k = await kl(state.tf, 1000);
       if (k.length < 70) throw new Error('Kaafi candles nahi mili');
@@ -567,7 +579,7 @@ function bindLab() {
       const sc = (buy - sell) + tv, dir = Math.sign(sc);
       const a = atr(D.h, D.l, c, 14).at(-1), rk = 1.5 * a;
       labRows = rows;
-      labCtx = { sym: state.cur, tf: state.tf, last, atr: a, candles: k.length, src: state.curSrc };
+      labCtx = { sym: state.cur, tf: state.tf, last, atr: a, candles: k.length, src: state.curSrc, k, D };
       const agree = Math.max(buy, sell) / rows.length * 100;
       const side = dir > 0 ? 'BUY / LONG' : dir < 0 ? 'SELL / SHORT' : 'NO TRADE';
       const cl = dir > 0 ? 'up' : dir < 0 ? 'dn' : '';
@@ -589,11 +601,11 @@ function bindLab() {
           ATR(14) ${fmtPrice(a)} \u00b7 SL 1.5\u00d7ATR</div>
           ${plan}
           <p class="lab-note">Sirf analysis hai, financial advice nahi. Order aap khud lagayein. SL zaroor lagayein aur ek trade me capital ka 1\u20132% hi risk lein.</p>
-          <p class="lab-note">\ud83d\udcac <b>Kisi bhi strategy row par click karo</b> \u2014 chat me us strategy ka entry, SL, Target 1/2 aur full explanation milega.</p>
+          <p class="lab-note">\ud83d\udcc8 <b>Kisi bhi strategy row par click karo</b> \u2014 chart par us strategy ka pura trade (Entry, SL, Target 1/2, LONG/SHORT) dikhega, saath me logic (ye target q?) aur pichhle setups ka record (kitne baar bana, kitne baar target hit / SL hit).</p>
         </div>
         <div class="lab-tbl"><table class="tbl">
           <thead><tr><th>Strategy</th><th>Abhi</th><th class="num">Return</th><th class="num">Win%</th><th class="num">Trades</th><th class="num">Max DD</th></tr></thead>
-          <tbody>${rows.map((r, i) => `<tr class="strat-row ${i === 0 ? 'top' : ''}" data-strat="${esc(r.name)}" title="Click: chat me entry, SL, target + full explanation">
+          <tbody>${rows.map((r, i) => `<tr class="strat-row ${i === 0 ? 'top' : ''}" data-strat="${esc(r.name)}" title="Click: chart par trade plan \u2014 Entry/SL/Target + logic + past setup stats">
             <td>${esc(r.name)}</td>
             <td class="${r.now > 0 ? 'up' : r.now < 0 ? 'dn' : 'mut'}">${r.now > 0 ? 'BUY' : r.now < 0 ? 'SELL' : '\u2013'}</td>
             <td class="num ${r.ret >= 0 ? 'up' : 'dn'}">${r.ret.toFixed(1)}%</td>

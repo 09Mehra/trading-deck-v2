@@ -45,6 +45,7 @@ function init() {
   renderChart();
   bindBacktest();
   bindLab();
+  if (typeof bindTradePlan === 'function') bindTradePlan();
   resetLab();
   bindDesk();
   if (typeof bindPlaybook === 'function') bindPlaybook();
