@@ -86,7 +86,7 @@ Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab k
 | AI Brain | Local SQLite memory (`brain.db`): signals + auto-evaluated outcomes (win/loss/return), win rate, knowledge base (notes + video transcripts), AI chat memory |
 | Multi-timeframe | 15m / 1h / 4h / 1d ka alag-alag score aur confluence summary (cell par click karke timeframe badlein) |
 | Quick backtest | Koi bhi strategy chun kar last ~1000 candles par test (fees included, buy & hold se compare) |
-| Strategy Lab | 38 strategies + AI composite (36 classic + 2 NRC/WRC): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chart par us strategy ka pura trade dikhta hai: Entry, SL, Target 1/2, side (LONG/SHORT), logic (ye target q? + pichhle setups ka record), aur historical stats (kitne baar setup bani, kitne baar target/SL gaya). Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain** |
+| Strategy Lab | 38 strategies + AI composite (36 classic + 2 NRC/WRC): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chart par us strategy ka pura trade dikhta hai: Entry, SL, Target 1/2, side (LONG/SHORT), logic (ye target q? + pichhle setups ka record), aur historical stats (kitne baar setup bani, kitne baar target/SL gaya). Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain. **Chart trade setup: overlay dikhta hai entry/SL/T1/T2 zones, logic card, aur historical stats (setup count, target/SL hit rate, bars ka range). QR code ya setup details chart par directly draw hote hain.** |
 | Market scanner | Ek click me poore watchlist par RSI, EMA trend, 20-bar breakout/breakdown, volume spike aur AI score; row par click = chart |
 | PDF Playbook · CPR + Straddle | Prev High/Low/Close (daily auto-fill) se Pivot, TC, BC, CPR width, width/ATR aur wide/tight verdict; wide-CPR day ke liye short straddle rules (Bank Nifty 10:05 entry, +40 pts per-leg SL, 3:10 exit; Nifty +50% SL variant) aur optional premium se ATM/BE planner |
 | PDF Playbook · Option Payoff | 9 presets — Bull Call / Bear Put (debit), Bear Call / Bull Put (credit), Long/Short Straddle, Long/Short Strangle, Iron Condor. 4 editable legs (Buy/Sell, CE/PE, strike, premium), lot size × lots, net debit/credit, breakevens, max profit/loss, payoff chart + table. Default premiums sirf BS example hain — actual premiums broker se daalein |
@@ -236,6 +236,19 @@ requirements.txt
 Brain: `POST /api/brain/signal` (record signal + insight), `GET /api/brain/summary`, `POST /api/brain/refresh` (evaluate pending), `POST /api/brain/knowledge` (`{title, tags, text, source}`), `DELETE /api/brain/knowledge/<id>`, `POST /api/brain/knowledge/<id>/toggle`, `GET /api/brain/search?q=...&limit=6`.
 
 Video → Text: `GET /transcribe`, `GET /api/transcribe/info`, `POST /api/transcribe`, `GET /api/transcribe/status/<job_id>`, `POST /api/transcribe/cancel/<job_id>`, `GET /api/transcribe/download/<job_id>?timestamps=0|1`.
+
+## Chart Trade Plan - Files & API
+
+The trade plan overlay is driven by `tradeplan.js` which reads strategy data from the Strategy Lab backtest engine (`core.js`). Key API endpoints and files:
+
+- **`/api/status`** — returns provider/model status (Gemini `gemini-3.5-flash-lite`, ready=True)
+- **`tradeplan.js`** — tpStats, tpDraw, tpRender, bindTradePlan; generates canvas zones + info cards (plan, logic, history)
+- **`boot.js`** — `bindTradePlan()` called in `init()`; `bindLab()` falls back to `showTradePlan()` then `explainStrategy()`
+- **`server.py`** — `'tradeplan.js'` in ASSETS allowlist; `/api/status` serves the live state
+- **`brain.db`** — local SQLite; **never included in distributable zip** (per `.gitignore`)
+- **`config.json`** — AI keys; **never committed to GitHub** (per `.gitignore`)
+
+Historical stats simulation: entry at signal candle close, SL/T1/T2 usi waqt ke ATR(14) se (1.5×ATR risk; T1 = 1.5R, T2 = 3R). Touch basis — fees/slippage nahi. Conservative: ek hi candle me SL aur target dono touch ho to SL pehle maana gaya. Max 60 candles timeout. Past performance future guarantee nahi — sirf educational analysis.
 
 ## Troubleshooting
 
