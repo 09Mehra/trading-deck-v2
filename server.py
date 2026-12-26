@@ -391,7 +391,7 @@ def index():
 
 # only these front-end assets are ever served (config.json etc. stay private)
 ASSETS = ('style.css', 'core.js', 'app.js', 'desk.js', 'market.js', 'scanner.js', 'portfolio.js',
-          'chart.js', 'chat.js', 'globe.js', 'brain.js', 'playbook.js', 'tradeplan.js', 'boot.js')
+          'chart.js', 'chat.js', 'guide.js', 'globe.js', 'brain.js', 'playbook.js', 'tradeplan.js', 'boot.js')
 
 
 @app.route('/<any(' + ', '.join("'%s'" % a for a in ASSETS) + '):name>')
@@ -1366,6 +1366,8 @@ SYS = ("You are the AI assistant inside a personal trading dashboard called Trad
        "Be clear and concise; use short paragraphs or bullet points. "
        "The dashboard's live context is given below as JSON; use it when the question is about the current chart, signal, trade idea, "
        "risk calculator, journal or strategy lab. For trade questions explain the reasoning and the risk (stop-loss, position size). "
+       "The dashboard has a Feature Assistant guide (header 'Features' button) that explains every feature and its live status; "
+       "when the user asks what a feature does or what it is doing right now, use the 'featureGuide' context (catalogue + statuses). "
        "You are not a financial advisor and nothing is guaranteed. Never claim you can place orders.")
 
 

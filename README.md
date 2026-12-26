@@ -75,6 +75,17 @@ Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab k
 
 > Sab data local `brain.db` me rehta hai (`.gitignore` me hai, zip me nahi jata). Knowledge docs AI chat ke liye strategy rules ki tarah use hote hain — ye financial advice nahi hain.
 
+## Feature Assistant (har feature ka guide + live status)
+
+Header ke **🧭 Features** button se ek panel khulta hai jo poore dashboard ka guide deta hai — har feature **kya karta hai** aur **abhi kya kar raha hai**:
+
+- **27 feature cards** — Watchlist, Chart, Studies, Quick LONG/SHORT ticket, AI Signal, AI Brain, Multi-timeframe, Quick Backtest, Strategy Lab (38 + AI Composite), Chart Trade Plan, NRC/WRC, Market Scanner, Paper Portfolio, Risk calculator, Trade Journal, Alerts + Telegram, Funding/OI, Order Book, Global Markets, News + AI summary, AI Chat, Video → Text, CPR + Straddle, Option Payoff, R-Multiple Expectancy, PDF Setups Scanner aur ye panel khud.
+- Har card me 3 cheezein: **Kya karta hai** (kaam), **Abhi kya kar raha hai** (live status — seedha dashboard state se: current signal/score, MTF alignment, scanner ka last scan, lab ka last run, portfolio equity, risk calculation, news count, brain signals/docs, AI provider, Whisper ready, etc.), aur **Kaise use karein**.
+- **Search** (`scanner`, `WRC`, `risk`...) aur **category filter** (Chart & Signals, Strategies, Market Data, Trading & Risk, Playbook, AI & Tools).
+- **📍 Kholo** — panel band karke seedha us feature par scroll + highlight.
+- **🤖 Poochho / AI se poochho** — AI chat khulta hai aur us feature ke baare me live status ke saath sawaal bhej deta hai (`guide.js` ka snapshot `/api/chat` ke `featureGuide` context me jata hai).
+- Panel khula rehne par live status har 2.5 sec refresh hota hai; `Esc`, ✕ ya backdrop click se band hota hai.
+
 ## Kya-kya hai
 
 | Section | Details |
@@ -100,7 +111,8 @@ Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab k
 | Live order book | Delta Exchange ke top 8 bids/asks, spread aur bid/ask imbalance (2.5s refresh) |
 | Global markets | 3D globe (drag/zoom/tap city -> chart), 24h session timeline, city clocks, market open/closed |
 | Market news | RSS se latest markets + crypto news, category tabs, har 3 minute refresh; **kisi bhi news par click → Hinglish AI summary + market par asar ka modal** (bias, affected sectors, kya dekhna hai) |
-| AI Assistant | `/` dabayein ya 💬 button; chart, signal, MTF, lab, risk, paper portfolio aur selected strategy plan ka live context AI ko milta hai |
+| AI Assistant | `/` dabayein ya 💬 button; chart, signal, MTF, lab, risk, paper portfolio, selected strategy plan aur Feature Assistant ka live snapshot AI ko context milta hai |
+| Feature Assistant | Header ke **🧭 Features** button se 27 features ka guide — har feature ka kaam, kaise use karein, aur **abhi live kya kar raha hai** (status dashboard ke live data se); search + category filter, 📍 Kholo (panel par scroll), 🤖 Poochho (AI chat me live status ke saath sawaal) |
 | Video → Text | Local Whisper se kisi bhi video/audio ka transcript — live text, timestamps, copy aur .txt download (100% local) |
 
 Keyboard: `/` = AI chat kholo, `Esc` = chat ya chart ticket band karo.

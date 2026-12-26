@@ -9,7 +9,8 @@ const SUGS = [
   'SL aur position size kaise set karu?',
   'BTC ka short-term outlook',
   'Meri journal stats dekho',
-  'Paper portfolio review karo'
+  'Paper portfolio review karo',
+  'Features ka kaam samjhao'
 ];
 
 function fmtChat(text) {
@@ -76,7 +77,8 @@ function buildContext() {
       ? scanRows.filter(r => !r.err).slice(0, 6)
         .map(r => `${r.sym}: ${r.v}, RSI ${r.rsi.toFixed(0)}, chg ${r.ch == null ? 'n/a' : r.ch.toFixed(2) + '%'}`)
       : null,
-    selectedStrategyPlan: (typeof lastStrategyPlan !== 'undefined') ? lastStrategyPlan : null
+    selectedStrategyPlan: (typeof lastStrategyPlan !== 'undefined') ? lastStrategyPlan : null,
+    featureGuide: (typeof guideChatContext === 'function') ? guideChatContext() : null
   };
 }
 

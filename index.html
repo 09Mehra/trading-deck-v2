@@ -17,6 +17,7 @@
 <header>
   <h1>Trading Command Deck</h1>
   <div class="hright">
+    <button class="btn ghost sm" id="guideBtn" type="button" title="Feature Assistant — har feature kya karta hai aur abhi kya kar raha hai">🧭 Features</button>
     <a class="btn ghost sm" href="/transcribe" target="_blank" rel="noopener" title="Video daalo, text pao (local Whisper)">🎬 Video → Text</a>
     <span class="pill" id="aiBadge" title="AI provider status">AI</span>
     <span class="live" id="livePill"><i></i><span id="st">LIVE</span></span>
@@ -386,6 +387,31 @@
   </div>
 </div>
 
+<!-- ================= Feature Assistant: har feature kya karta hai + abhi kya kar raha hai ================= -->
+<div id="guideModal" class="gmodal" aria-hidden="true">
+  <div class="gm-back" data-gm-close></div>
+  <div class="gm-card" role="dialog" aria-modal="true" aria-labelledby="gmTitle">
+    <div class="gm-head">
+      <div class="gm-title">
+        <h3 id="gmTitle">🧭 Feature Assistant</h3>
+        <span class="mut" id="gmMeta">Har feature kya karta hai + abhi live kya kar raha hai</span>
+      </div>
+      <button class="btn ghost sm" id="gmRefresh" type="button" title="Live status dobara padho">↻ Refresh</button>
+      <button class="xbtn" type="button" data-gm-close title="Band karo (Esc)" aria-label="Band karo">✕</button>
+    </div>
+    <div class="gm-tools">
+      <input id="gmSearch" class="inp" placeholder="Feature dhundo… (jaise scanner, brain, WRC, risk, news)" autocomplete="off" aria-label="Feature search">
+      <div class="gm-cats" id="gmCats"></div>
+    </div>
+    <div class="gm-hero" id="gmHero" aria-live="polite"></div>
+    <div class="gm-list" id="gmList"></div>
+    <div class="gm-foot">
+      <span class="mini">Status seedha dashboard ke live data se aata hai · sirf guide, koi order nahi jata</span>
+      <button class="btn ghost sm" id="gmAsk" type="button" title="AI chat kholo aur features ke baare me poochho">🤖 AI se poochho</button>
+    </div>
+  </div>
+</div>
+
 <div id="toasts"></div>
 
 <button id="cb" title="AI se poochho ( / )">💬</button>
@@ -415,6 +441,7 @@ if (location.protocol === 'file:') {
 <script src="/portfolio.js"></script>
 <script src="/chart.js"></script>
 <script src="/chat.js"></script>
+<script src="/guide.js"></script>
 <script src="/globe.js"></script>
 <script src="/brain.js"></script>
 <script src="/playbook.js"></script>

@@ -53,6 +53,7 @@ function init() {
   bindScanner();
   bindPortfolio();
   bindChat();
+  if (typeof bindGuide === 'function') bindGuide();
   if (typeof bindBrain === 'function') bindBrain();
   if (typeof loadBrain === 'function') loadBrain();
   loadAIStatus();
