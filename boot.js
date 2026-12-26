@@ -54,6 +54,7 @@ function init() {
   bindPortfolio();
   bindChat();
   if (typeof bindGuide === 'function') bindGuide();
+  else if ($('guideBtn')) $('guideBtn').addEventListener('click', () => toast('Feature Assistant load nahi hua \u2014 server restart karein (run.bat dobara chalayein).', 'warn', 6000));
   if (typeof bindBrain === 'function') bindBrain();
   if (typeof loadBrain === 'function') loadBrain();
   loadAIStatus();
