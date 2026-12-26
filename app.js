@@ -408,6 +408,7 @@ function bindBacktest() {
       const k = await kl(state.tf, lim);
       if (k.length < 70) throw new Error('Backtest ke liye kaafi candles nahi hain');
       const D = OHLC(k), n = $('strat').value;
+      D.tf = state.tf; D.sym = state.cur; D.src = state.curSrc;
       const r = bt(run(n, D), D.c);
       const base = D.c[Math.min(60, D.c.length - 1)];
       const bh = (D.c.at(-1) / base - 1) * 100;
@@ -569,6 +570,7 @@ function bindLab() {
       const k = await kl(state.tf, 1000);
       if (k.length < 70) throw new Error('Kaafi candles nahi mili');
       const D = OHLC(k), c = D.c, last = c.at(-1);
+      D.tf = state.tf; D.sym = state.cur; D.src = state.curSrc;
       $('labSym').textContent = `${state.cur} \u00b7 ${state.tf} \u00b7 ${srcLabel(state.curSrc)} \u00b7 ${k.length} candles`;
       const rows = SN.map(name => {
         const sg = run(name, D);
@@ -602,6 +604,7 @@ function bindLab() {
           ${plan}
           <p class="lab-note">Sirf analysis hai, financial advice nahi. Order aap khud lagayein. SL zaroor lagayein aur ek trade me capital ka 1\u20132% hi risk lein.</p>
           <p class="lab-note">\ud83d\udcc8 <b>Kisi bhi strategy row par click karo</b> \u2014 chart par us strategy ka pura trade (Entry, SL, Target 1/2, LONG/SHORT) dikhega, saath me logic (ye target q?) aur pichhle setups ka record (kitne baar bana, kitne baar target hit / SL hit).</p>
+          <p class="lab-note">\u2248 <b>Rows 39\u201342 approx hain:</b> real order-flow delta / market-profile feed dashboard me nahi hai \u2014 RDB/RDS candle absorption proxy use karte hain; MR Buy/Sell sirf 30m India (NSE/BSE) par TPO value-area approx + IGB/IGS proxy se chalti hain (crypto/forex ya doosre TF par neutral rehti hain).</p>
         </div>
         <div class="lab-tbl"><table class="tbl">
           <thead><tr><th>Strategy</th><th>Abhi</th><th class="num">Return</th><th class="num">Win%</th><th class="num">Trades</th><th class="num">Max DD</th></tr></thead>

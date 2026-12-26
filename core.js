@@ -504,7 +504,229 @@ function stratTurtle55(D) {
 }
 stratTurtle55.raw = true;
 
-/* ---------- 36 strategies + AI composite ---------- */
+/* ==========================================================================
+   8th video (approx): R-Delta Buy/Sell (RDB/RDS) + Mean Reversal Buy/Sell
+   NOTE: Dashboard me real per-candle order-flow delta / footprint data nahi
+   hai (sirf OHLCV candles). Isliye:
+     - Delta proxy: absorption wick. Green candle + lower wick heavy = negative
+       delta absorbed (RDB1/RDS2 shape); red candle + upper wick heavy = positive
+       delta absorbed (RDB2/RDS1 shape). Real delta isse alag ho sakta hai.
+     - Market profile value area: previous day ke 30m candles se TPO-style
+       approx (24 price bins, 70% weight, POC se expansion).
+   ========================================================================== */
+function rDeltaProxy(D, i) {
+  const o = D.o[i], h = D.h[i], l = D.l[i], c = D.c[i];
+  const rng = h - l;
+  if (!(rng > 0)) return { neg: false, pos: false };
+  const body = Math.abs(c - o), upW = h - Math.max(o, c), loW = Math.min(o, c) - l;
+  return {
+    // RDB1 / RDS2 shape: green candle + negative delta (approx) -> lower wick me selling absorb
+    neg: c > o && loW >= 0.25 * rng && body >= 0.12 * rng,
+    // RDB2 / RDS1 shape: red candle + positive delta (approx) -> upper wick me buying absorb
+    pos: c < o && upW >= 0.25 * rng && body >= 0.12 * rng
+  };
+}
+
+/* Reversal context approx: dir=1 support (RDB), dir=-1 resistance (RDS).
+   Last 22 candles ka swing low/high zone; pichhle 6 candles me price ne zone
+   ko touch kiya ho aur close basis par zone break na hua ho. */
+function rdContext(D, i, dir, a) {
+  const { h, l, c } = D;
+  const from = Math.max(0, i - 25), to = i - 3;
+  if (to - from < 10) return false;
+  const zone = dir > 0 ? Math.min(...l.slice(from, to)) : Math.max(...h.slice(from, to));
+  const w0 = Math.max(0, i - 5);
+  let touched = false;
+  for (let j = w0; j <= i; j++) {
+    if (dir > 0) {
+      if (l[j] <= zone + 0.5 * a) touched = true;
+      if (c[j] < zone - 0.25 * a) return false;
+    } else {
+      if (h[j] >= zone - 0.5 * a) touched = true;
+      if (c[j] > zone + 0.25 * a) return false;
+    }
+  }
+  return touched;
+}
+
+/* "Immediate opposing level nahi" approx: setup ke 1.2 ATR ke andar koi
+   opposing swing pivot (2-bar each side) na ho. */
+function rdNoImmediateOpp(D, i, dir, a) {
+  const { h, l } = D;
+  const lo = Math.max(2, i - 32);
+  for (let j = i - 3; j >= lo; j--) {
+    if (dir > 0) {
+      if (h[j] > h[i] && h[j] - h[i] < 1.2 * a &&
+        h[j] >= h[j - 1] && h[j] >= h[j - 2] && h[j] >= h[j + 1] && h[j] >= h[j + 2]) return false;
+    } else {
+      if (l[j] < l[i] && l[i] - l[j] < 1.2 * a &&
+        l[j] <= l[j - 1] && l[j] <= l[j - 2] && l[j] <= l[j + 1] && l[j] <= l[j + 2]) return false;
+    }
+  }
+  return true;
+}
+
+/* R-Delta state machine: dir=1 RDB (long), dir=-1 RDS (short).
+   - Setup candle: absorption candle (proxy) + reversal context + not inside bar
+   - Pending setup: opposing extreme pehle toota = invalid; trigger level cross = entry
+   - Entry: setup high/low + 0.08*ATR buffer; SL: opposite extreme + buffer; Target 1:1
+   - Trade exit ke baad naya setup bane to fresh re-entry allowed; max hold 20 candles */
+function rDeltaBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { h, l, c } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  const out = c.map(() => 0);
+  let pos = 0, stop = 0, target = 0, bars = 0, pend = null;
+  for (let i = 62; i < c.length; i++) {
+    const ai = a[i] || 0;
+    if (pos !== 0) {
+      bars++;
+      const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+      const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+      if (hitSL || hitTP || bars >= 20) { pos = 0; bars = 0; }
+    }
+    if (pos === 0 && pend) {
+      const buf = 0.08 * ai;
+      const trig = dir > 0 ? pend.hi + buf : pend.lo - buf;
+      const inv = dir > 0 ? pend.lo - buf : pend.hi + buf;
+      const invHit = dir > 0 ? l[i] <= inv : h[i] >= inv;
+      const trigHit = dir > 0 ? h[i] >= trig : l[i] <= trig;
+      if (invHit) pend = null;            // opposing extreme pehle (ya same bar both) -> invalid/skip
+      else if (trigHit) {
+        const entry = trig;
+        if (dir > 0) { stop = pend.lo - buf; target = entry + (entry - stop); pos = 1; }
+        else { stop = pend.hi + buf; target = entry - (stop - entry); pos = -1; }
+        bars = 0; pend = null;
+      } else if (++pend.age > 8) pend = null;
+    }
+    if (pos === 0 && i < c.length - 1) {
+      const p = rDeltaProxy(D, i);
+      const inside = h[i] <= h[i - 1] && l[i] >= l[i - 1];
+      if ((p.neg || p.pos) && !inside && rdContext(D, i, dir, ai) && rdNoImmediateOpp(D, i, dir, ai)) {
+        pend = { hi: h[i], lo: l[i], age: 0 };
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function stratRdB(D) { return rDeltaBacktest(D, 1); }
+function stratRdS(D) { return rDeltaBacktest(D, -1); }
+stratRdB.raw = true; stratRdS.raw = true;
+
+/* ---------- Market profile (30m TPO approx) + Mean Reversal ---------- */
+const IST_OFF_MS = 19800000;   // UTC+5:30 (IST, no DST)
+const istDayKey = ms => new Date(ms + IST_OFF_MS).toISOString().slice(0, 10);
+
+/* Previous day ke 30m candles se value area approx:
+   har candle ka time uske range ke price bins me barabar baanta jata hai (TPO),
+   POC = sabse zyada weight wala bin, value area = POC se expansion jab tak
+   70% weight cover na ho jaye. (Real market profile tick / order-flow nahi.) */
+function marketProfileVA(D, idxs) {
+  if (!idxs || idxs.length < 4) return null;
+  let hi = -Infinity, lo = Infinity;
+  for (const j of idxs) { hi = Math.max(hi, D.h[j]); lo = Math.min(lo, D.l[j]); }
+  if (!(hi > lo)) return null;
+  const BINS = 24, step = (hi - lo) / BINS, w = new Array(BINS).fill(0);
+  for (const j of idxs) {
+    const a0 = Math.max(0, Math.min(BINS - 1, Math.floor((D.l[j] - lo) / step)));
+    const b0 = Math.max(0, Math.min(BINS - 1, Math.floor((D.h[j] - lo) / step)));
+    const n = b0 - a0 + 1;
+    for (let k = a0; k <= b0; k++) w[k] += 1 / n;
+  }
+  const total = w.reduce((p, q) => p + q, 0);
+  let poc = 0;
+  for (let k = 1; k < BINS; k++) if (w[k] > w[poc]) poc = k;
+  let up = poc, dn = poc, acc = w[poc];
+  const tgt = 0.7 * total;
+  while (acc < tgt && (up < BINS - 1 || dn > 0)) {
+    const au = up < BINS - 1 ? w[up + 1] : -1, ad = dn > 0 ? w[dn - 1] : -1;
+    if (au >= ad) { up++; acc += w[up]; } else { dn--; acc += w[dn]; }
+  }
+  return { vah: lo + (up + 1) * step, val: lo + dn * step, poc: lo + (poc + 0.5) * step };
+}
+
+/* Video rule: market profile sirf 30m par, NSE/MCX (India) me; crypto/24x7 par nahi. */
+function mrAllowed(D) {
+  return !!(D && D.tf === '30m' && (D.src === 'in' || D.src === 'angel') &&
+    Array.isArray(D.t) && D.t.length === D.c.length);
+}
+
+/* Mean Reversal state machine: dir=1 MR Buy (prev day low par IGB proxy),
+   dir=-1 MR Sell (prev day high par IGS proxy).
+   - Sirf 30m India symbols par; warna neutral (0).
+   - Balance day = aaj ka open previous day value area ke andar.
+   - Level par absorption candle (proxy) = pending; high/low break = entry.
+   - SL setup candle ke opposite extreme + buffer; Target = aaj ka opening
+     location (day open); din ke last candle par position close (intraday only). */
+function meanRevBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const out = D.c.map(() => 0);
+  if (!mrAllowed(D)) return out;
+  const { o, h, l, c, t } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  // IST date ke hisaab se din-wise groups
+  const groups = [];
+  for (let i = 0; i < c.length; i++) {
+    const key = istDayKey(t[i]);
+    if (!groups.length || groups[groups.length - 1].key !== key) groups.push({ key, idx: [] });
+    groups[groups.length - 1].idx.push(i);
+  }
+  const liveLast = Date.now() - t[c.length - 1] < 45 * 60000;  // forming candle = day-end flat force na karein
+  let pos = 0, stop = 0, target = 0, pend = null;
+  for (let g = 1; g < groups.length; g++) {
+    const prev = groups[g - 1].idx, cur = groups[g].idx;
+    if (prev.length < 5 || cur.length < 2) continue;
+    const va = marketProfileVA(D, prev);
+    if (!va) continue;
+    const prevHi = Math.max(...prev.map(j => h[j])), prevLo = Math.min(...prev.map(j => l[j]));
+    const dayOpen = o[cur[0]];
+    const balanced = dayOpen >= va.val && dayOpen <= va.vah;   // open inside previous value area
+    pos = 0; pend = null;
+    for (let q = 0; q < cur.length; q++) {
+      const i = cur[q], ai = a[i] || 0, lastBar = q === cur.length - 1;
+      const dayClose = lastBar && !(g === groups.length - 1 && i === c.length - 1 && liveLast);
+      if (pos !== 0) {
+        const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+        const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+        if (hitSL || hitTP || dayClose) pos = 0;
+      }
+      if (balanced && pos === 0 && pend && !lastBar) {
+        const buf = 0.08 * ai;
+        const trig = dir > 0 ? pend.hi + buf : pend.lo - buf;
+        const inv = dir > 0 ? pend.lo - buf : pend.hi + buf;
+        const invHit = dir > 0 ? l[i] <= inv : h[i] >= inv;
+        const trigHit = dir > 0 ? h[i] >= trig : l[i] <= trig;
+        if (invHit) pend = null;
+        else if (trigHit) {
+          const entry = trig, tgt = dayOpen;
+          const room = dir > 0 ? tgt > entry + 0.1 * ai : tgt < entry - 0.1 * ai;
+          if (room) {
+            if (dir > 0) { stop = pend.lo - buf; target = tgt; pos = 1; }
+            else { stop = pend.hi + buf; target = tgt; pos = -1; }
+          }
+          pend = null;
+        } else if (++pend.age > 8) pend = null;
+      }
+      if (balanced && pos === 0 && !pend && !lastBar) {
+        const p = rDeltaProxy(D, i);
+        const w0 = Math.max(cur[0], i - 3);
+        const lowOk = dir > 0 ? l[i] <= Math.min(...l.slice(w0, i + 1)) : h[i] >= Math.max(...h.slice(w0, i + 1));
+        const atLevel = dir > 0
+          ? l[i] <= prevLo + 0.6 * ai && c[i] >= prevLo - 0.4 * ai
+          : h[i] >= prevHi - 0.6 * ai && c[i] <= prevHi + 0.4 * ai;
+        if (atLevel && lowOk && (p.neg || p.pos)) pend = { hi: h[i], lo: l[i], age: 0 };
+      }
+      out[i] = pos;
+    }
+  }
+  return out;
+}
+function stratMrBuy(D) { return meanRevBacktest(D, 1); }
+function stratMrSell(D) { return meanRevBacktest(D, -1); }
+stratMrBuy.raw = true; stratMrSell.raw = true;
+
+/* ---------- 42 strategies + AI composite ---------- */
 const ST = {
   'AI Composite (EMA+MACD+RSI)': D => calc(D.c).map(x => x.s >= 2 ? 1 : x.s <= -2 ? -1 : 0),
 
@@ -685,7 +907,11 @@ const ST = {
   '35 \u00b7 MACD Histogram Momentum': stratMacdHist,
   '36 \u00b7 Turtle 55/20 Breakout': stratTurtle55,
   '37 \u00b7 NRC Breakout': ncrBreakout,
-  '38 \u00b7 WRC Failure': wrcFailure
+  '38 \u00b7 WRC Failure': wrcFailure,
+  '39 \u00b7 R-Delta Buy (RDB \u00b7 approx)': stratRdB,
+  '40 \u00b7 R-Delta Sell (RDS \u00b7 approx)': stratRdS,
+  '41 \u00b7 Mean Reversal Buy (MR Buy \u00b7 approx)': stratMrBuy,
+  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)': stratMrSell
 };
 
 const SN = Object.keys(ST);
@@ -730,7 +956,11 @@ const SDESC = {
   '35 \u00b7 MACD Histogram Momentum': 'MACD histogram positive aur badh raha ho + price EMA 200 ke upar = BUY; histogram negative aur gir raha ho + price EMA 200 ke neeche = SELL. Histogram flip hone ya EMA 200 break par exit. Momentum acceleration pakadti hai.',
   '36 \u00b7 Turtle 55/20 Breakout': 'Classic Turtle System 2: 55-candle high tootne par BUY, 55-candle low tootne par SELL; exit opposite 20-candle channel par. Bahut slow, bade trends ke liye — best 4h/1d par, jyada patience chahiye.',
   '37 \u00b7 NRC Breakout': 'NRC (narrow range consolidation) breakout: mother candle jiske andar agle 3–6 candles ka 70–80%+ body/range simat jaye — ye energy storage zone hai, iske andar trade nahi karte. Confirmation ke baad mother candle ke high/low breakout par entry: high break + bullish close + volume surge = BUY, low break + bearish close + volume surge = SELL. Sirf trading timeframe use karein (koi MTF nahi). 1.5×ATR trail, NRC level invalidation; tight range ke breakout me pullback minimal hota hai.',
-  '38 \u00b7 WRC Failure': 'WRC (wide range consolidation) failure: 20-candle wide range jisme price dono taraf travel kar chuka hota hai (energy spent). 85–86% WRC breakouts fail hote hain — isliye failed breakout ko fade karte hain: upper range se upar poke karke close wapas range ke andar + bearish candle = SELL; lower range se neeche poke karke close wapas range ke andar + bullish candle = BUY. Confirmation mandatory; stop breakout extreme ke bahar (0.4×ATR), target range ka mid (50%), max 18 candles. Pullback tabhi trade karein jab breakout successful ho; range ke andar breakout trade nahi.'
+  '38 \u00b7 WRC Failure': 'WRC (wide range consolidation) failure: 20-candle wide range jisme price dono taraf travel kar chuka hota hai (energy spent). 85–86% WRC breakouts fail hote hain — isliye failed breakout ko fade karte hain: upper range se upar poke karke close wapas range ke andar + bearish candle = SELL; lower range se neeche poke karke close wapas range ke andar + bullish candle = BUY. Confirmation mandatory; stop breakout extreme ke bahar (0.4×ATR), target range ka mid (50%), max 18 candles. Pullback tabhi trade karein jab breakout successful ho; range ke andar breakout trade nahi.',
+  '39 \u00b7 R-Delta Buy (RDB \u00b7 approx)': 'R-Delta = Reversal Delta. Support se reversal ke baad buy setup: RDB-1 = green candle + negative delta, RDB-2 = red candle + positive delta. Conditions: setup candle inside bar na ho, aas-paas koi immediate resistance na ho, aur setup ka low pehle break na ho (low pehle toota = invalid). Entry: setup candle ke high ke upar (0.08\u00d7ATR buffer), SL: setup candle ke low ke neeche (buffer ke saath), default target 1:1. RDB ko trail bhi kar sakte hain; exit ke baad naya setup bane to fresh re-entry allowed. Average losers mat karo \u2014 pyramiding sirf positive trade me. \u26a0 APPROX: dashboard me real per-candle order-flow delta nahi hai \u2014 delta ko candle ke absorption wick se proxy kiya gaya hai (green + lower wick = negative delta absorbed; red + upper wick = positive delta absorbed). Footprint delta se signal thoda alag ho sakta hai. Intraday ke liye; real money se pehle backtest karein.',
+  '40 \u00b7 R-Delta Sell (RDS \u00b7 approx)': 'R-Delta Sell = resistance se reversal ke baad ka sell setup: RDS-1 = red candle + positive delta, RDS-2 = green candle + negative delta. Conditions: setup candle inside bar na ho, aas-paas koi immediate support na ho, aur setup ka high pehle break na ho (high pehle toota = invalid). Entry: setup candle ke low ke neeche (0.08\u00d7ATR buffer), SL: setup candle ke high ke upar (buffer ke saath), default target 1:1. RDS ko trail bhi kar sakte hain; exit ke baad naya setup bane to fresh re-entry allowed. Average losers mat karo \u2014 pyramiding sirf positive trade me. \u26a0 APPROX: real order-flow delta available nahi \u2014 absorption wick proxy use hota hai (red + upper wick = positive delta absorbed; green + lower wick = negative delta absorbed). Intraday ke liye; real money se pehle backtest karein.',
+  '41 \u00b7 Mean Reversal Buy (MR Buy \u00b7 approx)': 'Market profile balance-day play (8th video): sirf 30m timeframe aur India (NSE/BSE) symbols par \u2014 crypto/forex ya doosre TF par ye strategy neutral rehti hai. Previous day ke 30m candles se TPO-style market profile approx banta hai (24 price bins, 70% value area, POC). Aaj ka open previous day value area ke andar ho = balance day. Phir price previous day low par aaye aur wahan ignition buy (IGB proxy: green+negative ya red+positive absorption candle) bane to uske high ke upar entry (0.08\u00d7ATR buffer), SL setup candle ke low ke neeche (+buffer), Target = aaj ka opening location (day open). Din khatam hote hi position close \u2014 intraday only, no overnight. \u26a0 APPROX: real market-profile / order-flow feed nahi hai; value area candles se TPO approx hai aur IGB candle-absorption proxy hai.',
+  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)': 'Market profile balance-day play (8th video, mirror): sirf 30m timeframe aur India (NSE/BSE) symbols par \u2014 crypto/forex ya doosre TF par neutral. Previous day ke 30m candles se TPO-style market profile approx (24 bins, 70% value area, POC). Aaj ka open previous day value area ke andar ho = balance day. Phir price previous day high par aaye aur wahan ignition sell (IGS proxy: red+positive ya green+negative absorption candle) bane to uske low ke neeche entry (0.08\u00d7ATR buffer), SL setup candle ke high ke upar (+buffer), Target = aaj ka opening location (day open). Din khatam hote hi position close \u2014 intraday only, no overnight. \u26a0 APPROX: real market-profile / order-flow feed nahi hai; value area TPO approx hai aur IGS candle-absorption proxy hai.'
 };
 const run = (n, D) => {
   const f = ST[n];
@@ -744,7 +974,7 @@ const run = (n, D) => {
 };
 const OHLC = k => ({
   o: k.map(x => x[1]), h: k.map(x => x[2]), l: k.map(x => x[3]),
-  c: k.map(x => x[4]), v: k.map(x => x[5] || 0)
+  c: k.map(x => x[4]), v: k.map(x => x[5] || 0), t: k.map(x => x[0])
 });
 
 function bt(sg, c) {

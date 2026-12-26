@@ -1,6 +1,6 @@
 # Trading Command Deck
 
-Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold - live charts, AI signal, multi-timeframe confluence, 38 strategy backtests (36 classic + 2 NRC/WRC), market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news (click any news → AI Hinglish summary + market impact) - sab ek jagah.
+Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, BANK NIFTY, SENSEX, NSE stocks)** + forex/gold - live charts, AI signal, multi-timeframe confluence, 42 strategy backtests (36 classic + 2 NRC/WRC + 2 R-Delta approx + 2 Mean Reversal approx), market scanner, paper-trading portfolio, risk calculator, trade journal, price alerts (browser + Telegram), live order book, funding/OI and market news (click any news → AI Hinglish summary + market impact) - sab ek jagah.
 
 > Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta.
 
@@ -79,9 +79,9 @@ Deck me ek local **🧠 AI Brain** panel add hai jo `brain.db` (SQLite) me sab k
 
 Header ke **🧭 Features** button se ek panel khulta hai jo poore dashboard ka guide deta hai — har feature **kya karta hai** aur **abhi kya kar raha hai**:
 
-- **27 feature cards** — Watchlist, Chart, Studies, Quick LONG/SHORT ticket, AI Signal, AI Brain, Multi-timeframe, Quick Backtest, Strategy Lab (38 + AI Composite), Chart Trade Plan, NRC/WRC, Market Scanner, Paper Portfolio, Risk calculator, Trade Journal, Alerts + Telegram, Funding/OI, Order Book, Global Markets, News + AI summary, AI Chat, Video → Text, CPR + Straddle, Option Payoff, R-Multiple Expectancy, PDF Setups Scanner aur ye panel khud.
+- **28 feature cards** — Watchlist, Chart, Studies, Quick LONG/SHORT ticket, AI Signal, AI Brain, Multi-timeframe, Quick Backtest, Strategy Lab (42 + AI Composite), Chart Trade Plan, NRC/WRC, R-Delta + Mean Reversal (approx), Market Scanner, Paper Portfolio, Risk calculator, Trade Journal, Alerts + Telegram, Funding/OI, Order Book, Global Markets, News + AI summary, AI Chat, Video → Text, CPR + Straddle, Option Payoff, R-Multiple Expectancy, PDF Setups Scanner aur ye panel khud.
 - Har card me 3 cheezein: **Kya karta hai** (kaam), **Abhi kya kar raha hai** (live status — seedha dashboard state se: current signal/score, MTF alignment, scanner ka last scan, lab ka last run, portfolio equity, risk calculation, news count, brain signals/docs, AI provider, Whisper ready, etc.), aur **Kaise use karein**.
-- **Search** (`scanner`, `WRC`, `risk`...) aur **category filter** (Chart & Signals, Strategies, Market Data, Trading & Risk, Playbook, AI & Tools).
+- **Search** (`scanner`, `WRC`, `RDB`, `risk`...) aur **category filter** (Chart & Signals, Strategies, Market Data, Trading & Risk, Playbook, AI & Tools).
 - **📍 Kholo** — panel band karke seedha us feature par scroll + highlight.
 - **🤖 Poochho / AI se poochho** — AI chat khulta hai aur us feature ke baare me live status ke saath sawaal bhej deta hai (`guide.js` ka snapshot `/api/chat` ke `featureGuide` context me jata hai).
 - Panel khula rehne par live status har 2.5 sec refresh hota hai; `Esc`, ✕ ya backdrop click se band hota hai.
@@ -97,7 +97,7 @@ Header ke **🧭 Features** button se ek panel khulta hai jo poore dashboard ka 
 | AI Brain | Local SQLite memory (`brain.db`): signals + auto-evaluated outcomes (win/loss/return), win rate, knowledge base (notes + video transcripts), AI chat memory |
 | Multi-timeframe | 15m / 1h / 4h / 1d ka alag-alag score aur confluence summary (cell par click karke timeframe badlein) |
 | Quick backtest | Koi bhi strategy chun kar last ~1000 candles par test (fees included, buy & hold se compare) |
-| Strategy Lab | 38 strategies + AI composite (36 classic + 2 NRC/WRC): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). **Kisi bhi strategy row par click karo → chart par us strategy ka pura trade dikhta hai: Entry, SL, Target 1/2, side (LONG/SHORT), logic (ye target q? + pichhle setups ka record), aur historical stats (kitne baar setup bani, kitne baar target/SL gaya). Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain. **Chart trade setup: overlay dikhta hai entry/SL/T1/T2 zones, logic card, aur historical stats (setup count, target/SL hit rate, bars ka range). QR code ya setup details chart par directly draw hote hain.** |
+| Strategy Lab | 42 strategies + AI composite (36 classic + 2 NRC/WRC + 2 R-Delta approx + 2 Mean Reversal approx): abhi ka vote, return, win%, trades, max drawdown aur ATR-based trade plan (SL / Target 1 / Target 2). Rows 39–40 (RDB/RDS) candle-absorption delta proxy use karte hain; rows 41–42 (MR Buy/MR Sell) sirf 30m India (NSE/BSE) symbols par chalti hain (TPO-style value-area approx + IGB/IGS proxy, target = day open, intraday only — crypto/forex/doosre TF par neutral). **Kisi bhi strategy row par click karo → chart par us strategy ka pura trade dikhta hai: Entry, SL, Target 1/2, side (LONG/SHORT), logic (ye target q? + pichhle setups ka record), aur historical stats (kitne baar setup bani, kitne baar target/SL gaya). Chat ke `▲ LONG paper` / `▼ SHORT paper` buttons chart ka quick ticket usi plan se bhar dete hain. **Chart trade setup: overlay dikhta hai entry/SL/T1/T2 zones, logic card, aur historical stats (setup count, target/SL hit rate, bars ka range). QR code ya setup details chart par directly draw hote hain.** |
 | Market scanner | Ek click me poore watchlist par RSI, EMA trend, 20-bar breakout/breakdown, volume spike aur AI score; row par click = chart |
 | PDF Playbook · CPR + Straddle | Prev High/Low/Close (daily auto-fill) se Pivot, TC, BC, CPR width, width/ATR aur wide/tight verdict; wide-CPR day ke liye short straddle rules (Bank Nifty 10:05 entry, +40 pts per-leg SL, 3:10 exit; Nifty +50% SL variant) aur optional premium se ATM/BE planner |
 | PDF Playbook · Option Payoff | 9 presets — Bull Call / Bear Put (debit), Bear Call / Bull Put (credit), Long/Short Straddle, Long/Short Strangle, Iron Condor. 4 editable legs (Buy/Sell, CE/PE, strike, premium), lot size × lots, net debit/credit, breakevens, max profit/loss, payoff chart + table. Default premiums sirf BS example hain — actual premiums broker se daalein |
@@ -112,10 +112,16 @@ Header ke **🧭 Features** button se ek panel khulta hai jo poore dashboard ka 
 | Global markets | 3D globe (drag/zoom/tap city -> chart), 24h session timeline, city clocks, market open/closed |
 | Market news | RSS se latest markets + crypto news, category tabs, har 3 minute refresh; **kisi bhi news par click → Hinglish AI summary + market par asar ka modal** (bias, affected sectors, kya dekhna hai) |
 | AI Assistant | `/` dabayein ya 💬 button; chart, signal, MTF, lab, risk, paper portfolio, selected strategy plan aur Feature Assistant ka live snapshot AI ko context milta hai |
-| Feature Assistant | Header ke **🧭 Features** button se 27 features ka guide — har feature ka kaam, kaise use karein, aur **abhi live kya kar raha hai** (status dashboard ke live data se); search + category filter, 📍 Kholo (panel par scroll), 🤖 Poochho (AI chat me live status ke saath sawaal) |
+| Feature Assistant | Header ke **🧭 Features** button se 28 features ka guide — har feature ka kaam, kaise use karein, aur **abhi live kya kar raha hai** (status dashboard ke live data se); search + category filter, 📍 Kholo (panel par scroll), 🤖 Poochho (AI chat me live status ke saath sawaal) |
 | Video → Text | Local Whisper se kisi bhi video/audio ka transcript — live text, timestamps, copy aur .txt download (100% local) |
 
 Keyboard: `/` = AI chat kholo, `Esc` = chat ya chart ticket band karo.
+
+### Strategy 39–42 (8th video — candle-based approx)
+
+- **39 R-Delta Buy (RDB) / 40 R-Delta Sell (RDS):** support/resistance se reversal ke baad absorption candle ka breakout. RDB-1/RDS-2 = green candle + negative delta, RDB-2/RDS-1 = red candle + positive delta (approx: absorption wick). Setup candle inside bar na ho, aas-paas immediate opposing level na ho, opposing extreme pehle na toote. Entry setup candle ke high/low ke paar (0.08×ATR buffer), SL opposite extreme (+buffer), default target 1:1, fresh re-entries allowed; average losers nahi.
+- **41 Mean Reversal Buy (MR Buy) / 42 Mean Reversal Sell (MR Sell):** sirf **30m** aur **India (NSE/BSE)** symbols par — crypto/forex ya doosre TF par neutral. Previous day ke 30m candles se TPO-style value area/POC approx; aaj ka open value area ke andar (balance day) + price previous day low/high par ignition candle (IGB/IGS proxy) ke baad entry, SL setup candle ke opposite extreme (+buffer), target = aaj ka opening location (day open), intraday only (din ke end par close).
+- **Approx kyun:** dashboard me real per-candle order-flow delta ya market-profile feed nahi hai (sirf OHLCV candles). Isliye delta ko absorption wick se aur value area ko 30m candles ke price bins (24 bins, 70% weight) se approximate kiya gaya hai — rows ke naam me `approx` marker hai aur real footprint data se signals alag ho sakte hain. Backtest karke hi use karein.
 
 ## Indian market
 
@@ -226,7 +232,7 @@ brain.py       AI Brain: SQLite memory (signals, outcomes, knowledge base, insig
 brain.js       Brain panel UI + signal insight line
 index.html     page structure
 style.css      dark neon theme + responsive layout
-core.js        helpers, symbols/cities, indicators, 38 strategies + 2 NRC/WRC + backtest
+core.js        helpers, symbols/cities, indicators, 42 strategies (incl. NRC/WRC + R-Delta/MR approx) + backtest
 app.js         watchlist, ticker, chart, signal, MTF, quick backtest, Strategy Lab, sessions
 desk.js        risk calculator + trade journal (+ CSV)
 market.js      price alerts, Telegram, funding/OI, order book, news + AI news summary modal

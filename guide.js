@@ -177,8 +177,8 @@ const GUIDE_FEATURES = [
     }
   },
   {
-    id: 'lab', cat: 'strat', icon: '\ud83e\uddea', title: 'Strategy Lab (38 + AI Composite)',
-    what: '36 classic strategies + Strategy 37 NRC Breakout + Strategy 38 WRC Failure + AI Composite \u2014 sab par live vote, backtest (return, win%, trades, max DD) aur ATR-based trade plan. Trade idea me BUY/SELL/NO TRADE, agreement % aur risk calculator link milta hai.',
+    id: 'lab', cat: 'strat', icon: '\ud83e\uddea', title: 'Strategy Lab (42 + AI Composite)',
+    what: '36 classic strategies + Strategy 37 NRC Breakout + Strategy 38 WRC Failure + Strategy 39\u201340 R-Delta Buy/Sell (approx) + Strategy 41\u201342 Mean Reversal Buy/Sell (approx, sirf 30m India) + AI Composite \u2014 sab par live vote, backtest (return, win%, trades, max DD) aur ATR-based trade plan. Trade idea me BUY/SELL/NO TRADE, agreement % aur risk calculator link milta hai.',
     how: '\u201c\ud83d\udd0d Live chart analyze karo\u201d dabao. Kisi bhi row par click karo \u2192 chart par us strategy ka trade plan (Entry, SL, T1/T2, logic aur past setups ka record) khulta hai.',
     target: '#lab', block: 'center',
     st() {
@@ -220,6 +220,22 @@ const GUIDE_FEATURES = [
       return {
         tone: 'cy',
         text: rows.map(r => `${r.name}: ${r.now > 0 ? 'BUY' : r.now < 0 ? 'SELL' : 'neutral'} \u00b7 win ${r.win.toFixed(0)}% \u00b7 ${r.n} trades \u00b7 return ${gmPct(r.ret, 1)}%`).join('  |  ')
+      };
+    }
+  },
+  {
+    id: 'rdelta', cat: 'strat', icon: '\ud83d\udd00', title: 'Strategy 39\u201342 R-Delta + Mean Reversal (approx)',
+    what: 'R-Delta Buy (RDB) aur R-Delta Sell (RDS): support/resistance se reversal ke baad absorption candle ka high/low breakout \u2014 entry setup candle ke high/low ke paar (+0.08\u00d7ATR buffer), SL opposite extreme (+buffer), default target 1:1. Fresh re-entries allowed, average losers nahi. Mean Reversal Buy (MR Buy) aur Mean Reversal Sell (MR Sell): sirf 30m India (NSE/BSE) symbols par \u2014 open previous day value area ke andar ho (balance day) to previous day low/high par ignition (IGB/IGS) candle ke baad entry, target = day open, intraday only (crypto/forex par nahi). \u26a0 APPROX: real order-flow delta aur market-profile feed dashboard me nahi hai \u2014 delta absorption wick proxy se aur value area 30m candles ke TPO bins se approx hai.',
+    how: 'Strategy Lab me rows 39\u201342 ka live vote/backtest dekho (MR rows doosre TF/symbol par neutral rehti hain \u2014 MR ke liye India symbol + 30m chuno). Row par click karke chart par trade plan aur history kholo; Quick Backtest me alag-alag test karo.',
+    target: '#lab', block: 'center',
+    st() {
+      const rows = labRows.filter(r => /RDB|RDS|MR Buy|MR Sell/.test(r.name));
+      if (!rows.length) return { tone: 'mut', text: 'Live analyze chalne par rows 39\u201342 (RDB, RDS, MR Buy, MR Sell) ka vote, win% aur return yahan dikhega.' };
+      const mrOk = labCtx && labCtx.tf === '30m' && labCtx.src === 'in';
+      const tail = mrOk ? '' : `  \u2014 MR Buy/Sell neutral: ye sirf 30m India (NSE/BSE) symbol par chalti hain (abhi ${labCtx ? labCtx.sym + ' \u00b7 ' + labCtx.tf : 'n/a'})`;
+      return {
+        tone: 'cy',
+        text: rows.map(r => `${r.name.replace(/ \u00b7 approx/, '')}: ${r.now > 0 ? 'BUY' : r.now < 0 ? 'SELL' : 'neutral'} \u00b7 win ${r.win.toFixed(0)}% \u00b7 ${r.n} trades \u00b7 return ${gmPct(r.ret, 1)}%`).join('  |  ') + tail
       };
     }
   },
