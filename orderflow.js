@@ -21,9 +21,9 @@
    ========================================================================== */
 
 const OF_OPTS_DEF = { ema: true, levels: true, delta: true, cvd: true, signals: true, absorb: true };
-/* Simple view (default): sirf candles + levels + selected strategy ke markers.
-   Full view: upar ke saare overlays (EMA, delta proxy, CVD, volume, absorption). */
-const OF_SIMPLE_OPTS = { ema: false, levels: true, delta: false, cvd: false, signals: true, absorb: false };
+/* Simple view (default): candles + levels + selected strategy ke markers + niche delta proxy histogram.
+   Full view: upar ke saare overlays (EMA, CVD, volume, absorption bhi). */
+const OF_SIMPLE_OPTS = { ema: false, levels: true, delta: true, cvd: false, signals: true, absorb: false };
 const OF = {
   view: false, busy: false, queued: false, req: 0,
   sym: '', tf: '', src: '', at: 0, lastTick: 0,
@@ -187,7 +187,8 @@ function ofRenderLegend() {
     lg.innerHTML = [
       `<span><b style="color:#4fd1e8">\u2501</b> ${esc(lvTxt)}</span>`,
       `<span><b class="up">\u25b2</b> BUY <b class="dn">\u25bc</b> SELL <b class="mut">\u25cf</b> exit${esc(selTxt)}</span>`,
-      '<span>Simple view \u2014 Full view me EMA, \u0394 proxy, CVD, volume, absorption bhi</span>'
+      '<span><b class="up">\u25ae</b>/<b class="dn">\u25ae</b> \u0394 proxy (approx, niche)</span>',
+      '<span>Simple view \u2014 Full view me EMA, CVD, volume, absorption bhi</span>'
     ].join('');
     return;
   }
@@ -688,7 +689,7 @@ function ofDraw() {
       o.hidden = false;
       o.className = 'tdcohlc ' + (up ? 'up' : 'dn');
       if (OF.mode === 'simple') {
-        o.textContent = `${tdcFmtTime(r[0], OF.tf)}  O ${fmtPrice(r[1])}  H ${fmtPrice(r[2])}  L ${fmtPrice(r[3])}  C ${fmtPrice(r[4])}${sigTxt}`;
+        o.textContent = `${tdcFmtTime(r[0], OF.tf)}  O ${fmtPrice(r[1])}  H ${fmtPrice(r[2])}  L ${fmtPrice(r[3])}  C ${fmtPrice(r[4])}  \u0394 ${ofFmtDelta(m.delta[i], hasVol)}${sigTxt}`;
       } else {
         const tag = ofTag(m, i);
         const base = m.cvd[Math.max(0, start - 1)] || 0;
