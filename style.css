@@ -908,3 +908,9 @@ select.of-sym{width:auto;min-width:140px;padding:5px 8px;font-size:12.5px}
   .ofprofile{grid-template-columns:1fr}
   .ofchart{height:420px}
 }
+
+/* Order Flow chart mode switch (Simple / Full) */
+.chips.of-mode{background:var(--panel2);padding:2px;border-radius:999px;border:1px solid var(--line);gap:2px}
+.chips.of-mode .chip{border-color:transparent;padding:2px 10px}
+.chips.of-mode .chip.on{background:#16304f;border-color:#4fd1e866;color:var(--cy);box-shadow:none}
+#ofOpts[hidden]{display:none}

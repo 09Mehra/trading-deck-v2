@@ -57,6 +57,10 @@
         <div class="of-chead">
           <div class="of-clbl"><span class="of-ctitle" id="ofChartLbl">—</span><span class="mut" id="ofMeta">load ho raha hai…</span></div>
           <div class="of-cchips">
+            <div class="chips of-mode" id="ofMode" role="group" aria-label="Chart mode">
+              <button type="button" class="chip" data-ofmode="simple" title="Simple: sirf candles + levels + selected strategy ke BUY/SELL/exit markers">Simple</button>
+              <button type="button" class="chip" data-ofmode="full" title="Full: EMA20/50 + Δ proxy + CVD proxy + volume + absorption sab">Full</button>
+            </div>
             <div class="chips" id="ofOpts" role="group" aria-label="Chart overlays">
               <button type="button" class="chip" data-ofopt="ema" title="EMA 20/50">EMA</button>
               <button type="button" class="chip" data-ofopt="levels" title="Value Area / POC / PDH-PDL (30m India) ya 20-bar S/R">Levels</button>
@@ -76,7 +80,7 @@
           <canvas id="ofCanvas"></canvas>
           <div id="ofOhlc" class="tdcohlc" hidden></div>
         </div>
-        <p class="hint">Ye Order Flow chart sirf OHLCV candles se bana hai: <b>Δ proxy</b> = CLV × volume (CLV = (2×close − high − low) / range), <b>CVD proxy</b> = inka cumulative sum, <b>absorption</b> = wick-based proxy. Real per-candle buy/sell delta, footprint ya TPO data dashboard me nahi hai — isliye sab kuch <b>approx</b> hai. Level lines: 30m India par previous-day Value Area/POC/PDH/PDL (TPO approx), warna 20-bar Support/Resistance. Kisi bhi candle par hover karo → OHLC + Δ + CVD + signal readout.</p>
+        <p class="hint"><b>Simple view (default):</b> sirf candles + levels ki lines + selected strategy ke <b class="up">▲ BUY</b> / <b class="dn">▼ SELL</b> / <b class="mut">● exit</b> markers (halka shaded area = position active). <b>Full view:</b> isi ke saath EMA20/50, Δ proxy histogram, CVD proxy, volume aur absorption (◆) markers bhi. Level lines: 30m India par Value Area (VAH/POC/VAL) + PDH/PDL, warna 20-bar Support/Resistance. Candle par hover karo → OHLC (Full view me Δ/CVD bhi). Sab kuch OHLCV candles se <b>approx</b> hai — real footprint/delta feed nahi hai (Δ proxy = CLV × volume; volume na ho to sirf CLV).</p>
       </section>
 
       <aside class="of-side">

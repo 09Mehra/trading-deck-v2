@@ -21,15 +21,21 @@
    ========================================================================== */
 
 const OF_OPTS_DEF = { ema: true, levels: true, delta: true, cvd: true, signals: true, absorb: true };
+/* Simple view (default): sirf candles + levels + selected strategy ke markers.
+   Full view: upar ke saare overlays (EMA, delta proxy, CVD, volume, absorption). */
+const OF_SIMPLE_OPTS = { ema: false, levels: true, delta: false, cvd: false, signals: true, absorb: false };
 const OF = {
   view: false, busy: false, queued: false, req: 0,
   sym: '', tf: '', src: '', at: 0, lastTick: 0,
   k: null, D: null, m: null, rows: [], sgn: {}, sel: null, bias: null,
   levels: { list: [], kind: 'sr' }, hover: null, bound: false, layout: null, msg: '',
+  mode: store.get('td2_ofmode', 'simple') === 'full' ? 'full' : 'simple',
   win: store.get('td2_ofwin', 140),
   opts: Object.assign({}, OF_OPTS_DEF, store.get('td2_ofopts', {}) || {})
 };
 if (![80, 140, 220].includes(OF.win)) OF.win = 140;
+function ofActiveOpts() { return OF.mode === 'simple' ? OF_SIMPLE_OPTS : OF.opts; }
+function ofShortName(name) { return String(name || '').replace(/ \u00b7 approx/g, ''); }
 
 /* ---------- formatting ---------- */
 function ofCompact(v) {
@@ -172,9 +178,34 @@ function ofBias(m, i, rows) {
 }
 
 /* ---------- header / controls sync ---------- */
+function ofRenderLegend() {
+  const lg = $('ofLegend');
+  if (!lg) return;
+  if (OF.mode === 'simple') {
+    const lvTxt = OF.levels && OF.levels.kind === 'va' ? 'Value Area (VAH/POC/VAL) + PDH/PDL' : '20-bar Support / Resistance';
+    const selTxt = OF.sel ? ' \u2014 ' + ofShortName(OF.sel) : '';
+    lg.innerHTML = [
+      `<span><b style="color:#4fd1e8">\u2501</b> ${esc(lvTxt)}</span>`,
+      `<span><b class="up">\u25b2</b> BUY <b class="dn">\u25bc</b> SELL <b class="mut">\u25cf</b> exit${esc(selTxt)}</span>`,
+      '<span>Simple view \u2014 Full view me EMA, \u0394 proxy, CVD, volume, absorption bhi</span>'
+    ].join('');
+    return;
+  }
+  lg.innerHTML = [
+    '<span><b style="color:#63b3ff">\u2501</b> EMA20 <b style="color:#d08bff">\u2501</b> EMA50</span>',
+    '<span><b style="color:#ffc857">\u25c6</b> Absorption (wick proxy)</span>',
+    '<span><b class="up">\u25b2</b> BUY entry <b class="dn">\u25bc</b> SELL entry <b class="mut">\u25cf</b> exit (selected strategy)</span>',
+    '<span><b style="color:#d08bff">\u2505</b> VA High/Low <b style="color:#ffc857">\u2505</b> POC <b style="color:#63b3ff">\u2505</b> PDH/PDL</span>',
+    '<span><b class="up">\u25ae</b>/<b class="dn">\u25ae</b> \u0394 proxy bars <b style="color:#4fd1e8">\uff5e</b> CVD proxy line (approx)</span>'
+  ].join('');
+}
 function ofSyncChips() {
+  const simple = OF.mode === 'simple';
+  document.querySelectorAll('#ofMode [data-ofmode]').forEach(b => b.classList.toggle('on', b.dataset.ofmode === OF.mode));
   document.querySelectorAll('#ofOpts [data-ofopt]').forEach(b => b.classList.toggle('on', !!OF.opts[b.dataset.ofopt]));
+  const opts = $('ofOpts'); if (opts) opts.hidden = simple;
   document.querySelectorAll('#ofWins [data-ofwin]').forEach(b => b.classList.toggle('on', +b.dataset.ofwin === OF.win));
+  ofRenderLegend();
 }
 function ofSyncControls() {
   const sel = $('ofSym'); if (sel && SYM[state.cur]) sel.value = state.cur;
@@ -184,6 +215,7 @@ function ofSyncControls() {
 }
 function ofUpdateHeader() {
   ofSyncControls();
+  ofRenderLegend();
   const meta = $('ofMeta');
   if (meta) meta.textContent = OF.k && OF.at
     ? `${OF.k.length} candles \u00b7 updated ${new Date(OF.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
@@ -295,6 +327,7 @@ function ofRenderSel() {
     ${mrWarn}${sampleWarn}
     <div class="ofsel-logic">${esc(SDESC[OF.sel] || '')}</div>
     <div class="mut">Chart par: <b class="up">\u25b2</b> BUY entry \u00b7 <b class="dn">\u25bc</b> SELL entry \u00b7 <b class="mut">\u25cf</b> exit; halka shaded area = position active (approx signals).</div>`;
+  ofRenderLegend();
 }
 
 /* ---------- analysis (fetch + all OF strategies) ---------- */
@@ -409,8 +442,9 @@ function ofDraw() {
   }
   const data = OF.k, n = data.length, m = OF.m, lv = OF.levels || { list: [] };
   const hasVol = m.hasVol;
+  const O = ofActiveOpts();
   const win = Math.min(Math.max(30, OF.win), n), start = n - win;
-  const showDelta = !!OF.opts.delta, showCvd = !!OF.opts.cvd;
+  const showDelta = !!O.delta, showCvd = !!O.cvd;
   const padL = 8, padR = 74, padT = 24, padB = 22, gap = 8;
   const plotL = padL, plotR = W - padR, plotW = plotR - plotL;
   const totalH = H - padT - padB;
@@ -464,7 +498,7 @@ function ofDraw() {
   }
 
   /* levels */
-  if (OF.opts.levels) {
+  if (O.levels) {
     lv.list.forEach(L => {
       if (!(L.v >= pMin && L.v <= pMax)) return;
       const y = Y(L.v);
@@ -478,7 +512,7 @@ function ofDraw() {
   }
 
   /* EMA 20 / 50 */
-  if (OF.opts.ema) {
+  if (O.ema) {
     const closes = data.map(r => r[4]);
     const drawEma = (per, col) => {
       const e = ema(closes, per);
@@ -497,7 +531,7 @@ function ofDraw() {
   }
 
   /* selected strategy position shading (candles ke peeche) */
-  const sg = (OF.opts.signals && OF.sel && OF.sgn[OF.sel]) ? OF.sgn[OF.sel] : null;
+  const sg = (O.signals && OF.sel && OF.sgn[OF.sel]) ? OF.sgn[OF.sel] : null;
   if (sg) {
     for (let i = start; i < n; i++) {
       const p = sg[i] || 0;
@@ -535,7 +569,7 @@ function ofDraw() {
   }
 
   /* absorption markers (amber diamond) */
-  if (OF.opts.absorb) {
+  if (O.absorb) {
     for (let i = start; i < n; i++) {
       if (!m.absNeg[i] && !m.absPos[i]) continue;
       const x = X(i);
@@ -648,13 +682,18 @@ function ofDraw() {
     g.setLineDash([]);
     g.fillStyle = '#9fb3c8'; g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill();
     if (o) {
-      const r = data[i], up = r[4] >= r[1], tag = ofTag(m, i);
-      const base = m.cvd[Math.max(0, start - 1)] || 0;
+      const r = data[i], up = r[4] >= r[1];
       const sgv = sg ? (sg[i] || 0) : null;
       const sigTxt = sgv == null ? '' : ` \u00b7 Signal ${sgv > 0 ? 'LONG' : sgv < 0 ? 'SHORT' : 'flat'}`;
       o.hidden = false;
       o.className = 'tdcohlc ' + (up ? 'up' : 'dn');
-      o.textContent = `${tdcFmtTime(r[0], OF.tf)}  O ${fmtPrice(r[1])}  H ${fmtPrice(r[2])}  L ${fmtPrice(r[3])}  C ${fmtPrice(r[4])}  Vol ${hasVol ? fmtQty(r[5] || 0) : 'n/a'}  \u0394 ${ofFmtDelta(m.delta[i], hasVol)}  CVD ${ofFmtDelta(m.cvd[i] - base, hasVol)}  \u00b7 ${tag.short}${sigTxt}`;
+      if (OF.mode === 'simple') {
+        o.textContent = `${tdcFmtTime(r[0], OF.tf)}  O ${fmtPrice(r[1])}  H ${fmtPrice(r[2])}  L ${fmtPrice(r[3])}  C ${fmtPrice(r[4])}${sigTxt}`;
+      } else {
+        const tag = ofTag(m, i);
+        const base = m.cvd[Math.max(0, start - 1)] || 0;
+        o.textContent = `${tdcFmtTime(r[0], OF.tf)}  O ${fmtPrice(r[1])}  H ${fmtPrice(r[2])}  L ${fmtPrice(r[3])}  C ${fmtPrice(r[4])}  Vol ${hasVol ? fmtQty(r[5] || 0) : 'n/a'}  \u0394 ${ofFmtDelta(m.delta[i], hasVol)}  CVD ${ofFmtDelta(m.cvd[i] - base, hasVol)}  \u00b7 ${tag.short}${sigTxt}`;
+      }
     }
   } else if (o) o.hidden = true;
 
@@ -719,6 +758,14 @@ function bindOrderFlow() {
       if (b && b.dataset.oftf !== state.tf) setTf(b.dataset.oftf);
     });
   }
+  const modeBox = $('ofMode');
+  if (modeBox) modeBox.addEventListener('click', e => {
+    const b = e.target.closest('[data-ofmode]');
+    if (!b || b.dataset.ofmode === OF.mode) return;
+    OF.mode = b.dataset.ofmode === 'full' ? 'full' : 'simple';
+    store.set('td2_ofmode', OF.mode);
+    ofSyncChips(); ofDraw();
+  });
   const opts = $('ofOpts');
   if (opts) opts.addEventListener('click', e => {
     const b = e.target.closest('[data-ofopt]');
@@ -750,14 +797,6 @@ function bindOrderFlow() {
     OF.sel = tr.dataset.ofstrat;
     ofRenderStrategies(); ofRenderSel(); ofDraw();
   });
-  const lg = $('ofLegend');
-  if (lg) lg.innerHTML = [
-    '<span><b style="color:#63b3ff">\u2501</b> EMA20 <b style="color:#d08bff">\u2501</b> EMA50</span>',
-    '<span><b style="color:#ffc857">\u25c6</b> Absorption (wick proxy)</span>',
-    '<span><b class="up">\u25b2</b> BUY entry <b class="dn">\u25bc</b> SELL entry <b class="mut">\u25cf</b> exit (selected strategy)</span>',
-    '<span><b style="color:#d08bff">\u2505</b> VA High/Low <b style="color:#ffc857">\u2505</b> POC <b style="color:#63b3ff">\u2505</b> PDH/PDL</span>',
-    '<span><b class="up">\u25ae</b>/<b class="dn">\u25ae</b> \u0394 proxy bars <b style="color:#4fd1e8">\uff5e</b> CVD proxy line (approx)</span>'
-  ].join('');
   ofBindCanvas();
   ofSyncChips();
   ofSyncControls();
