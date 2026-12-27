@@ -15,7 +15,13 @@
 <body>
 
 <header>
-  <h1>Trading Command Deck</h1>
+  <div class="hleft">
+    <h1>Trading Command Deck</h1>
+    <nav class="viewtabs" id="viewTabs" aria-label="View switch">
+      <button type="button" data-view="deck" class="on" title="Main dashboard — watchlist, chart, AI signal, lab, brain">🏠 Dashboard</button>
+      <button type="button" data-view="orderflow" title="Alag Order Flow view — apna chart + saari order flow strategies">🌊 Order Flow</button>
+    </nav>
+  </div>
   <div class="hright">
     <button class="btn ghost sm" id="guideBtn" type="button" title="Feature Assistant — har feature kya karta hai aur abhi kya kar raha hai">🧭 Features</button>
     <a class="btn ghost sm" href="/transcribe" target="_blank" rel="noopener" title="Video daalo, text pao (local Whisper)">🎬 Video → Text</a>
@@ -27,6 +33,80 @@
 <div id="tape"><div id="tp"></div></div>
 
 <main>
+  <!-- ================= ORDER FLOW VIEW (alag tab — apna chart + strategies) ================= -->
+  <section id="ofView" class="ofview" hidden>
+    <div class="p ofhead">
+      <div class="of-top">
+        <div class="of-title">
+          <h2>🌊 Order Flow <span class="sub">candle-based approx — real footprint/delta feed nahi hai</span></h2>
+          <div class="of-sub">R-Delta (RDB/RDS) · Ignition (IGB/IGS) · Mean Reversal (MR Buy/Sell) · OF Momentum · WRC Failure</div>
+        </div>
+        <div class="of-ctl">
+          <label class="of-lbl" for="ofSym">Symbol</label>
+          <select id="ofSym" class="inp of-sym" title="Order Flow ke liye symbol"></select>
+          <div class="chips" id="ofTf" role="group" aria-label="Order Flow timeframe"></div>
+          <button class="btn sm" id="ofGo" type="button" title="Candles dobara fetch karo aur saari order flow strategies chalao">🔄 Analyze</button>
+        </div>
+      </div>
+      <div class="of-legend" id="ofLegend"></div>
+      <div class="of-msg" id="ofMsg" hidden></div>
+    </div>
+
+    <div class="of-grid">
+      <section class="p of-chartp">
+        <div class="of-chead">
+          <div class="of-clbl"><span class="of-ctitle" id="ofChartLbl">—</span><span class="mut" id="ofMeta">load ho raha hai…</span></div>
+          <div class="of-cchips">
+            <div class="chips" id="ofOpts" role="group" aria-label="Chart overlays">
+              <button type="button" class="chip" data-ofopt="ema" title="EMA 20/50">EMA</button>
+              <button type="button" class="chip" data-ofopt="levels" title="Value Area / POC / PDH-PDL (30m India) ya 20-bar S/R">Levels</button>
+              <button type="button" class="chip" data-ofopt="delta" title="Per-candle delta proxy (CLV × volume)">Δ proxy</button>
+              <button type="button" class="chip" data-ofopt="cvd" title="Cumulative delta proxy + volume">CVD</button>
+              <button type="button" class="chip" data-ofopt="signals" title="Selected strategy ke BUY/SELL/exit markers + active position shading">Signals</button>
+              <button type="button" class="chip" data-ofopt="absorb" title="Absorption candles (wick proxy)">Absorption</button>
+            </div>
+            <div class="chips" id="ofWins" role="group" aria-label="Visible candles">
+              <button type="button" class="chip" data-ofwin="80" title="Aakhri 80 candles">80</button>
+              <button type="button" class="chip" data-ofwin="140" title="Aakhri 140 candles">140</button>
+              <button type="button" class="chip" data-ofwin="220" title="Aakhri 220 candles">220</button>
+            </div>
+          </div>
+        </div>
+        <div id="ofChart" class="ofchart">
+          <canvas id="ofCanvas"></canvas>
+          <div id="ofOhlc" class="tdcohlc" hidden></div>
+        </div>
+        <p class="hint">Ye Order Flow chart sirf OHLCV candles se bana hai: <b>Δ proxy</b> = CLV × volume (CLV = (2×close − high − low) / range), <b>CVD proxy</b> = inka cumulative sum, <b>absorption</b> = wick-based proxy. Real per-candle buy/sell delta, footprint ya TPO data dashboard me nahi hai — isliye sab kuch <b>approx</b> hai. Level lines: 30m India par previous-day Value Area/POC/PDH/PDL (TPO approx), warna 20-bar Support/Resistance. Kisi bhi candle par hover karo → OHLC + Δ + CVD + signal readout.</p>
+      </section>
+
+      <aside class="of-side">
+        <section class="p of-read">
+          <div class="phead"><h2>Order Flow Read</h2><span class="mut" id="ofStamp"></span></div>
+          <div id="ofProfile" class="ofprofile">
+            <p class="mut empty">Symbol/timeframe chuno aur Analyze dabao — yahan OF bias, delta proxy, CVD proxy, last candle ka order-flow tag aur Value Area / S-R structure dikhega.</p>
+          </div>
+        </section>
+        <section class="p of-sel">
+          <div class="phead"><h2>Selected Strategy</h2><span id="ofSelVote" class="ofvote"></span></div>
+          <div id="ofSelInfo" class="ofsel">
+            <span class="mut">Kisi strategy row par click karo — uske signals Order Flow chart par markers se dikhenge aur yahan uski logic + last signal aayega.</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="p of-stratp">
+      <div class="phead">
+        <h2>Order Flow Strategies <span class="sub">RDB · RDS · IGB · IGS · MR Buy/Sell · OF Momentum · WRC Failure — sab approx</span></h2>
+        <span class="mut" id="ofStratCount"></span>
+      </div>
+      <div id="ofStratOut">
+        <p class="mut empty">Abhi koi result nahi — symbol/timeframe chuno aur 🔄 Analyze dabao.</p>
+      </div>
+      <p class="hint">Har row par click karo → Order Flow chart par us strategy ke BUY/SELL entry aur exit markers + active position shading dikhte hain, aur upar “Selected Strategy” card me logic, last signal aur backtest stats aate hain. Return = backtest ka compounded % (costs ke bina), Win% = profitable trades, Max DD = max equity drawdown. Chhote sample (jaise 0–5 trades) ko strong proof na samjhein. Market profile / MR Buy-Sell sirf 30m + India (NSE/BSE) par chalti hain. Ye educational approx hai, real money se pehle backtest karein.</p>
+    </section>
+  </section>
+
   <!-- ================= watchlist | chart | signal ================= -->
   <section class="grid">
     <aside class="p watch">
@@ -116,7 +196,7 @@
   <!-- ================= strategy lab ================= -->
   <section class="wrap">
     <div class="p">
-      <div class="phead"><h2>Strategy Lab · 42 strategies (Classic + Advanced + NRC/WRC + R-Delta/MR approx) + AI Composite</h2><span class="mut">backtest + live vote</span></div>
+      <div class="phead"><h2>Strategy Lab · 46 strategies (Classic + Advanced + NRC/WRC + R-Delta/MR + IGB/IGS + OF Momentum approx) + AI Composite</h2><span class="mut">backtest + live vote</span></div>
       <div class="labtop">
         <button class="btn" id="lab">🔍 Live chart analyze karo</button>
         <span class="mut" id="labSym"></span>
@@ -446,6 +526,7 @@ if (location.protocol === 'file:') {
 <script src="/brain.js"></script>
 <script src="/playbook.js"></script>
 <script src="/tradeplan.js"></script>
+<script src="/orderflow.js"></script>
 <script src="/boot.js"></script>
 </body>
 </html>

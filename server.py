@@ -391,7 +391,8 @@ def index():
 
 # only these front-end assets are ever served (config.json etc. stay private)
 ASSETS = ('style.css', 'core.js', 'app.js', 'desk.js', 'market.js', 'scanner.js', 'portfolio.js',
-          'chart.js', 'chat.js', 'guide.js', 'globe.js', 'brain.js', 'playbook.js', 'tradeplan.js', 'boot.js')
+          'chart.js', 'chat.js', 'guide.js', 'globe.js', 'brain.js', 'playbook.js', 'tradeplan.js',
+          'orderflow.js', 'boot.js')
 
 
 @app.route('/<any(' + ', '.join("'%s'" % a for a in ASSETS) + '):name>')

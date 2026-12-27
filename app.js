@@ -81,6 +81,7 @@ function onPricesUpdated() {
   if (typeof syncAlertPricePlaceholder === 'function') syncAlertPricePlaceholder();
   if (typeof ppMark === 'function') ppMark();
   if (typeof tdChartTick === 'function') tdChartTick();
+  if (typeof ofTick === 'function') ofTick();
   if (!$('jnEntry').value && document.activeElement !== $('jnEntry')) $('jnEntry').value = +d.p.toFixed(6);
 }
 
@@ -352,6 +353,7 @@ function setTf(t) {
   saveState();
   renderChart(); renderMTF();
   signal(); mtfLoad();
+  if (typeof ofStateChanged === 'function') ofStateChanged();
   if (typeof tpHide === 'function') tpHide();
   lastStrategyPlan = null;
   $('labOut').innerHTML = '<p class="mut">Naya timeframe \u2014 dobara \u201cLive chart analyze karo\u201d dabayein.</p>';
@@ -378,6 +380,7 @@ function pick(n) {
   if (typeof ppOnSymbolChange === 'function') ppOnSymbolChange();
   if (typeof tpHide === 'function') tpHide();
   signal(); mtfLoad(true);
+  if (typeof ofStateChanged === 'function') ofStateChanged();
   lastStrategyPlan = null;
   $('labOut').innerHTML = '<p class="mut">Naya symbol \u2014 dobara \u201cLive chart analyze karo\u201d dabayein.</p>';
   $('labSym').textContent = '';
@@ -604,7 +607,7 @@ function bindLab() {
           ${plan}
           <p class="lab-note">Sirf analysis hai, financial advice nahi. Order aap khud lagayein. SL zaroor lagayein aur ek trade me capital ka 1\u20132% hi risk lein.</p>
           <p class="lab-note">\ud83d\udcc8 <b>Kisi bhi strategy row par click karo</b> \u2014 chart par us strategy ka pura trade (Entry, SL, Target 1/2, LONG/SHORT) dikhega, saath me logic (ye target q?) aur pichhle setups ka record (kitne baar bana, kitne baar target hit / SL hit).</p>
-          <p class="lab-note">\u2248 <b>Rows 39\u201342 approx hain:</b> real order-flow delta / market-profile feed dashboard me nahi hai \u2014 RDB/RDS candle absorption proxy use karte hain; MR Buy/Sell sirf 30m India (NSE/BSE) par TPO value-area approx + IGB/IGS proxy se chalti hain (crypto/forex ya doosre TF par neutral rehti hain).</p>
+          <p class="lab-note">\u2248 <b>Rows 39\u201346 approx hain:</b> real order-flow delta / market-profile feed dashboard me nahi hai \u2014 RDB/RDS aur IGB/IGS candle absorption (wick) proxy use karte hain; MR Buy/Sell sirf 30m India (NSE/BSE) par TPO value-area approx + IGB/IGS proxy se chalti hain (crypto/forex ya doosre TF par neutral rehti hain); OF Momentum Buy/Sell price-action + volume/range surge proxy se. In sab ka alag chart + markers header ke \ud83c\udf0a Order Flow tab me hai.</p>
         </div>
         <div class="lab-tbl"><table class="tbl">
           <thead><tr><th>Strategy</th><th>Abhi</th><th class="num">Return</th><th class="num">Win%</th><th class="num">Trades</th><th class="num">Max DD</th></tr></thead>

@@ -39,6 +39,7 @@ function bindShell() {
 function init() {
   buildTicker();
   bindShell();
+  if (typeof bindOrderFlow === 'function') bindOrderFlow();
   if ($('tf')) $('tf').value = state.tf;   /* saved timeframe dropdown me dikhe */
   renderTabs();
   renderStudyChips();
@@ -70,6 +71,7 @@ function init() {
     if (document.hidden) return;
     signal();
     mtfLoad();
+    if (typeof ofAutoRefresh === 'function') ofAutoRefresh();
   }, 45000);
   setInterval(tickClock, 1000);
   setInterval(renderSessions, 15000);
@@ -83,6 +85,7 @@ function init() {
     if (typeof pollFunding === 'function') pollFunding();
     if (typeof pollDepth === 'function') pollDepth();
     if (typeof syncAlertPricePlaceholder === 'function') syncAlertPricePlaceholder();
+    if (typeof ofAutoRefresh === 'function') ofAutoRefresh();
   });
   window.addEventListener('online', () => toast('Internet wapas aa gaya', 'ok'));
   window.addEventListener('offline', () => toast('Internet connection gaya \u2014 prices ruk jayengi', 'err', 6000));

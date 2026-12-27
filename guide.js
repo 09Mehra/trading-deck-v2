@@ -177,8 +177,8 @@ const GUIDE_FEATURES = [
     }
   },
   {
-    id: 'lab', cat: 'strat', icon: '\ud83e\uddea', title: 'Strategy Lab (42 + AI Composite)',
-    what: '36 classic strategies + Strategy 37 NRC Breakout + Strategy 38 WRC Failure + Strategy 39\u201340 R-Delta Buy/Sell (approx) + Strategy 41\u201342 Mean Reversal Buy/Sell (approx, sirf 30m India) + AI Composite \u2014 sab par live vote, backtest (return, win%, trades, max DD) aur ATR-based trade plan. Trade idea me BUY/SELL/NO TRADE, agreement % aur risk calculator link milta hai.',
+    id: 'lab', cat: 'strat', icon: '\ud83e\uddea', title: 'Strategy Lab (46 + AI Composite)',
+    what: '36 classic strategies + Strategy 37 NRC Breakout + Strategy 38 WRC Failure + Strategy 39\u201340 R-Delta Buy/Sell (approx) + Strategy 41\u201342 Mean Reversal Buy/Sell (approx, sirf 30m India) + Strategy 43\u201344 Ignition Buy/Sell IGB/IGS (approx) + Strategy 45\u201346 OF Momentum Buy/Sell (approx) + AI Composite \u2014 sab par live vote, backtest (return, win%, trades, max DD) aur ATR-based trade plan. Trade idea me BUY/SELL/NO TRADE, agreement % aur risk calculator link milta hai. Order Flow wali saari strategies ke liye header ka \ud83c\udf0a Order Flow tab alag chart ke saath hai.',
     how: '\u201c\ud83d\udd0d Live chart analyze karo\u201d dabao. Kisi bhi row par click karo \u2192 chart par us strategy ka trade plan (Entry, SL, T1/T2, logic aur past setups ka record) khulta hai.',
     target: '#lab', block: 'center',
     st() {
@@ -224,19 +224,36 @@ const GUIDE_FEATURES = [
     }
   },
   {
-    id: 'rdelta', cat: 'strat', icon: '\ud83d\udd00', title: 'Strategy 39\u201342 R-Delta + Mean Reversal (approx)',
-    what: 'R-Delta Buy (RDB) aur R-Delta Sell (RDS): support/resistance se reversal ke baad absorption candle ka high/low breakout \u2014 entry setup candle ke high/low ke paar (+0.08\u00d7ATR buffer), SL opposite extreme (+buffer), default target 1:1. Fresh re-entries allowed, average losers nahi. Mean Reversal Buy (MR Buy) aur Mean Reversal Sell (MR Sell): sirf 30m India (NSE/BSE) symbols par \u2014 open previous day value area ke andar ho (balance day) to previous day low/high par ignition (IGB/IGS) candle ke baad entry, target = day open, intraday only (crypto/forex par nahi). \u26a0 APPROX: real order-flow delta aur market-profile feed dashboard me nahi hai \u2014 delta absorption wick proxy se aur value area 30m candles ke TPO bins se approx hai.',
-    how: 'Strategy Lab me rows 39\u201342 ka live vote/backtest dekho (MR rows doosre TF/symbol par neutral rehti hain \u2014 MR ke liye India symbol + 30m chuno). Row par click karke chart par trade plan aur history kholo; Quick Backtest me alag-alag test karo.',
+    id: 'rdelta', cat: 'strat', icon: '\ud83d\udd00', title: 'Strategy 39\u201346 Order Flow approx (RDB/RDS, MR, IGB/IGS, Momentum)',
+    what: 'R-Delta Buy (RDB) aur R-Delta Sell (RDS): support/resistance se reversal ke baad absorption candle ka high/low breakout \u2014 entry setup candle ke high/low ke paar (+0.08\u00d7ATR buffer), SL opposite extreme (+buffer), default target 1:1. Mean Reversal Buy (MR Buy) aur Mean Reversal Sell (MR Sell): sirf 30m India (NSE/BSE) symbols par \u2014 open previous day value area ke andar ho (balance day) to previous day low/high par ignition (IGB/IGS) candle ke baad entry, target = day open, intraday only. Ignition Buy/Sell (IGB/IGS): support/resistance par absorption candle (wick proxy), fresh swing low/high, high/low pehle break ho to entry, SL setup extreme + buffer, target 1:1. OF Momentum Buy/Sell: strong momentum candle (top/bottom close, body \u226550%, chhoti opposing wick, volume/range surge) support/resistance ke paas, entry break + buffer, SL candle extreme, target 2R. \u26a0 APPROX: real order-flow delta, footprint aur market-profile feed dashboard me nahi hai \u2014 delta absorption wick proxy se, value area 30m candles ke TPO bins se, aur momentum price+volume/range proxy se approx hai.',
+    how: 'Strategy Lab me rows 39\u201346 ka live vote/backtest dekho (MR rows doosre TF/symbol par neutral rehti hain \u2014 MR ke liye India symbol + 30m chuno). Row par click karke chart par trade plan aur history kholo; Order Flow wala sab kuch alag chart + markers ke saath header ke \ud83c\udf0a Order Flow tab me hai. Quick Backtest me alag-alag test karo.',
     target: '#lab', block: 'center',
     st() {
-      const rows = labRows.filter(r => /RDB|RDS|MR Buy|MR Sell/.test(r.name));
-      if (!rows.length) return { tone: 'mut', text: 'Live analyze chalne par rows 39\u201342 (RDB, RDS, MR Buy, MR Sell) ka vote, win% aur return yahan dikhega.' };
+      const rows = labRows.filter(r => /RDB|RDS|MR Buy|MR Sell|Ignition|OF Momentum/.test(r.name));
+      if (!rows.length) return { tone: 'mut', text: 'Live analyze chalne par rows 39\u201346 (RDB, RDS, IGB, IGS, MR Buy, MR Sell, OF Momentum Buy/Sell) ka vote, win% aur return yahan dikhega.' };
       const mrOk = labCtx && labCtx.tf === '30m' && labCtx.src === 'in';
       const tail = mrOk ? '' : `  \u2014 MR Buy/Sell neutral: ye sirf 30m India (NSE/BSE) symbol par chalti hain (abhi ${labCtx ? labCtx.sym + ' \u00b7 ' + labCtx.tf : 'n/a'})`;
       return {
         tone: 'cy',
         text: rows.map(r => `${r.name.replace(/ \u00b7 approx/, '')}: ${r.now > 0 ? 'BUY' : r.now < 0 ? 'SELL' : 'neutral'} \u00b7 win ${r.win.toFixed(0)}% \u00b7 ${r.n} trades \u00b7 return ${gmPct(r.ret, 1)}%`).join('  |  ') + tail
       };
+    }
+  },
+  {
+    id: 'orderflow', cat: 'strat', icon: '\ud83c\udf0a', title: 'Order Flow Tab (alag view + chart)',
+    what: 'Header ke \ud83c\udf0a Order Flow tab me alag view khulta hai \u2014 apna Order Flow chart (candles + EMA20/50 + Value Area/POC/PDH-PDL ya 20-bar S/R + delta proxy histogram + CVD proxy + volume + absorption markers + selected strategy ke BUY/SELL/exit markers aur active position shading) aur sirf order-flow strategies (RDB, RDS, IGB, IGS, MR Buy/Sell, OF Momentum Buy/Sell, WRC Failure) ka live vote + backtest table. Order Flow Read card OF bias, delta proxy, CVD proxy, last candle tag aur balance/imbalance day batata hai. \u26a0 APPROX: real per-candle delta/footprint/market-profile feed nahi hai \u2014 sab candle-based proxy hai (delta proxy = CLV \u00d7 volume, CVD proxy = cumulative delta, absorption = wick proxy, Value Area = 30m TPO bins).',
+    how: 'Header me \ud83c\udf0a Order Flow dabao. Symbol/timeframe chuno (MR aur Value Area ke liye India symbol + 30m). \ud83d\udd04 Analyze dabao; strategy row par click karke chart par uske markers + logic dekho. Overlay chips (EMA, Levels, \u0394 proxy, CVD, Signals, Absorption) aur window 80/140/220 se chart customize karo. \ud83c\udfe0 Dashboard tab se wapas main deck par jao.',
+    target: '#ofView', block: 'start',
+    go() { if (typeof showView === 'function') showView('orderflow'); },
+    st() {
+      if (typeof OF === 'undefined') return { tone: 'mut', text: 'Order Flow module load nahi hua.' };
+      const head = OF.view ? 'Order Flow tab KHULA hai' : 'Order Flow tab band hai (Dashboard active)';
+      if (OF.busy) return { tone: 'busy', text: `${head} \u00b7 ${state.cur} \u00b7 ${state.tf} ke liye candles + order flow strategies compute ho rahi hain\u2026` };
+      if (!OF.rows || !OF.rows.length) return { tone: 'mut', text: `${head} \u00b7 abhi koi OF analysis nahi \u2014 tab kholo ya \ud83d\udd04 Analyze dabao.` };
+      const buy = OF.rows.filter(r => r.now > 0).length, sell = OF.rows.filter(r => r.now < 0).length;
+      const bias = OF.bias ? OF.bias.label : '\u2014';
+      const lv = OF.levels && OF.levels.kind === 'va' ? 'Value Area (TPO approx)' : '20-bar S/R levels';
+      return { tone: OF.rows.some(r => r.now !== 0) ? 'cy' : 'mut', text: `${head} \u00b7 last run: ${OF.rows.length} strategies on ${OF.sym} \u00b7 ${OF.tf} (${OF.k ? OF.k.length : 0} candles) \u00b7 ${buy} BUY / ${sell} SELL \u00b7 bias: ${bias} \u00b7 levels: ${lv}${OF.sel ? ' \u00b7 selected: ' + OF.sel.replace(/ \u00b7 approx/, '') : ''}` };
     }
   },
   {

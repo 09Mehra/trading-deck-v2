@@ -726,7 +726,137 @@ function stratMrBuy(D) { return meanRevBacktest(D, 1); }
 function stratMrSell(D) { return meanRevBacktest(D, -1); }
 stratMrBuy.raw = true; stratMrSell.raw = true;
 
-/* ---------- 42 strategies + AI composite ---------- */
+/* ==========================================================================
+   Order Flow (Class 4/7) approx: Ignition Buy/Sell (IGB/IGS) + OF Momentum
+   ========================================================================== */
+/* Ignition (Class 7 IGB/IGS): support/resistance par reversal candle.
+   IGB1 = green + negative delta (approx: lower-wick absorption), IGB2 = red + positive
+   delta (approx: upper-wick absorption) — dono me se koi ek shape support par.
+   Setup candle fall ka lowest (IGB) / rise ka highest (IGS) ho, aur opposing
+   extreme pehle toote to invalid. Entry break + 0.08×ATR buffer par, SL setup
+   extreme + buffer, default target 1:1 (1R), max hold 20 candles. */
+function ignitionBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  const out = c.map(() => 0);
+  let pos = 0, stop = 0, target = 0, bars = 0, pend = null;
+  for (let i = 62; i < c.length; i++) {
+    const ai = a[i] || 0;
+    if (pos !== 0) {
+      bars++;
+      const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+      const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+      if (hitSL || hitTP || bars >= 20) { pos = 0; bars = 0; }
+    }
+    if (pos === 0 && pend) {
+      const buf = 0.08 * ai;
+      const trig = dir > 0 ? pend.hi + buf : pend.lo - buf;
+      const inv = dir > 0 ? pend.lo - buf : pend.hi + buf;
+      const invHit = dir > 0 ? l[i] <= inv : h[i] >= inv;
+      const trigHit = dir > 0 ? h[i] >= trig : l[i] <= trig;
+      if (invHit) pend = null;
+      else if (trigHit) {
+        const entry = trig;
+        if (dir > 0) { stop = pend.lo - buf; target = entry + (entry - stop); pos = 1; }
+        else { stop = pend.hi + buf; target = entry - (stop - entry); pos = -1; }
+        bars = 0; pend = null;
+      } else if (++pend.age > 8) pend = null;
+    }
+    if (pos === 0 && i < c.length - 1) {
+      const p = rDeltaProxy(D, i);
+      if (p.neg || p.pos) {
+        const from = Math.max(0, i - 28), to = i - 3;
+        if (to - from >= 10) {
+          const zone = dir > 0 ? Math.min(...l.slice(from, to)) : Math.max(...h.slice(from, to));
+          const w0 = Math.max(0, i - 7);
+          const fresh = dir > 0 ? l[i] <= Math.min(...l.slice(w0, i + 1)) : h[i] >= Math.max(...h.slice(w0, i + 1));
+          const atZone = dir > 0
+            ? l[i] <= zone + 0.7 * ai && c[i] >= zone - 0.8 * ai
+            : h[i] >= zone - 0.7 * ai && c[i] <= zone + 0.8 * ai;
+          if (fresh && atZone) pend = { hi: h[i], lo: l[i], age: 0 };
+        }
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function stratIgB(D) { return ignitionBacktest(D, 1); }
+function stratIgS(D) { return ignitionBacktest(D, -1); }
+stratIgB.raw = true; stratIgS.raw = true;
+
+/* OF Momentum candle (Class 4):
+   Buying momentum = green candle, close top 25% of range, body >= 50% range,
+   upper wick <= 15%, volume >= 1.5× 20-bar avg (volume data na ho to range >= 1.25×ATR),
+   20-bar support ke paas (1.2×ATR) aur resistance se door (>= 0.4×ATR neeche).
+   Entry: momentum candle high + 0.08×ATR buffer; SL: candle low - buffer; target 2R.
+   Low pehle toota = setup invalid. Selling momentum mirror (resistance ke paas,
+   support se door). Approx hai kyunki real order-flow imbalance feed nahi hai. */
+function ofMomentumBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c, v } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  const hasVol = v.some(x => x > 0);
+  const va = c.map((_, i) => {
+    if (i < 19 || !hasVol) return NaN;
+    let s = 0; for (let j = i - 19; j <= i; j++) s += v[j] || 0;
+    return s / 20;
+  });
+  const out = c.map(() => 0);
+  let pos = 0, stop = 0, target = 0, bars = 0, pend = null;
+  for (let i = 62; i < c.length; i++) {
+    const ai = a[i] || 0;
+    if (pos !== 0) {
+      bars++;
+      const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+      const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+      if (hitSL || hitTP || bars >= 20) { pos = 0; bars = 0; }
+    }
+    if (pos === 0 && pend) {
+      const buf = 0.08 * ai;
+      const trig = dir > 0 ? pend.hi + buf : pend.lo - buf;
+      const inv = dir > 0 ? pend.lo - buf : pend.hi + buf;
+      const invHit = dir > 0 ? l[i] <= inv : h[i] >= inv;
+      const trigHit = dir > 0 ? h[i] >= trig : l[i] <= trig;
+      if (invHit) pend = null;
+      else if (trigHit) {
+        const entry = trig;
+        if (dir > 0) { stop = pend.lo - buf; target = entry + 2 * (entry - stop); pos = 1; }
+        else { stop = pend.hi + buf; target = entry - 2 * (stop - entry); pos = -1; }
+        bars = 0; pend = null;
+      } else if (++pend.age > 6) pend = null;
+    }
+    if (pos === 0 && i < c.length - 1) {
+      const rng = h[i] - l[i], body = Math.abs(c[i] - o[i]);
+      if (!(rng > 0) || rng < ai) { out[i] = pos; continue; }
+      const upW = h[i] - Math.max(o[i], c[i]), loW = Math.min(o[i], c[i]) - l[i];
+      const volOk = hasVol ? (Number.isFinite(va[i]) && v[i] >= 1.5 * va[i]) : rng >= 1.25 * ai;
+      let flag;
+      if (dir > 0) {
+        const closePos = (c[i] - l[i]) / rng;
+        flag = c[i] > o[i] && closePos >= 0.75 && body >= 0.5 * rng && upW <= 0.15 * rng && volOk;
+      } else {
+        const closePos = (h[i] - c[i]) / rng;
+        flag = c[i] < o[i] && closePos >= 0.75 && body >= 0.5 * rng && loW <= 0.15 * rng && volOk;
+      }
+      if (flag) {
+        const s0 = Math.max(0, i - 25), s1 = i - 1;
+        const sup = Math.min(...l.slice(s0, s1)), res = Math.max(...h.slice(s0, s1));
+        const spatialOk = dir > 0 ? (l[i] <= sup + 1.2 * ai && res - h[i] >= 0.4 * ai)
+          : (h[i] >= res - 1.2 * ai && l[i] - sup >= 0.4 * ai);
+        if (spatialOk) pend = { hi: h[i], lo: l[i], age: 0 };
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function stratOfMomB(D) { return ofMomentumBacktest(D, 1); }
+function stratOfMomS(D) { return ofMomentumBacktest(D, -1); }
+stratOfMomB.raw = true; stratOfMomS.raw = true;
+
+/* ---------- 46 strategies + AI composite ---------- */
 const ST = {
   'AI Composite (EMA+MACD+RSI)': D => calc(D.c).map(x => x.s >= 2 ? 1 : x.s <= -2 ? -1 : 0),
 
@@ -911,10 +1041,27 @@ const ST = {
   '39 \u00b7 R-Delta Buy (RDB \u00b7 approx)': stratRdB,
   '40 \u00b7 R-Delta Sell (RDS \u00b7 approx)': stratRdS,
   '41 \u00b7 Mean Reversal Buy (MR Buy \u00b7 approx)': stratMrBuy,
-  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)': stratMrSell
+  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)': stratMrSell,
+  '43 \u00b7 Ignition Buy (IGB \u00b7 approx)': stratIgB,
+  '44 \u00b7 Ignition Sell (IGS \u00b7 approx)': stratIgS,
+  '45 \u00b7 OF Momentum Buy (approx)': stratOfMomB,
+  '46 \u00b7 OF Momentum Sell (approx)': stratOfMomS
 };
 
 const SN = Object.keys(ST);
+
+/* Order Flow tab ke strategies (same ST engine, curated list) */
+const OF_STRATS = [
+  '39 \u00b7 R-Delta Buy (RDB \u00b7 approx)',
+  '40 \u00b7 R-Delta Sell (RDS \u00b7 approx)',
+  '43 \u00b7 Ignition Buy (IGB \u00b7 approx)',
+  '44 \u00b7 Ignition Sell (IGS \u00b7 approx)',
+  '41 \u00b7 Mean Reversal Buy (MR Buy \u00b7 approx)',
+  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)',
+  '45 \u00b7 OF Momentum Buy (approx)',
+  '46 \u00b7 OF Momentum Sell (approx)',
+  '38 \u00b7 WRC Failure'
+];
 
 /* Strategy explanations (shown in chat when a Strategy Lab row is clicked) */
 const SDESC = {
@@ -960,7 +1107,11 @@ const SDESC = {
   '39 \u00b7 R-Delta Buy (RDB \u00b7 approx)': 'R-Delta = Reversal Delta. Support se reversal ke baad buy setup: RDB-1 = green candle + negative delta, RDB-2 = red candle + positive delta. Conditions: setup candle inside bar na ho, aas-paas koi immediate resistance na ho, aur setup ka low pehle break na ho (low pehle toota = invalid). Entry: setup candle ke high ke upar (0.08\u00d7ATR buffer), SL: setup candle ke low ke neeche (buffer ke saath), default target 1:1. RDB ko trail bhi kar sakte hain; exit ke baad naya setup bane to fresh re-entry allowed. Average losers mat karo \u2014 pyramiding sirf positive trade me. \u26a0 APPROX: dashboard me real per-candle order-flow delta nahi hai \u2014 delta ko candle ke absorption wick se proxy kiya gaya hai (green + lower wick = negative delta absorbed; red + upper wick = positive delta absorbed). Footprint delta se signal thoda alag ho sakta hai. Intraday ke liye; real money se pehle backtest karein.',
   '40 \u00b7 R-Delta Sell (RDS \u00b7 approx)': 'R-Delta Sell = resistance se reversal ke baad ka sell setup: RDS-1 = red candle + positive delta, RDS-2 = green candle + negative delta. Conditions: setup candle inside bar na ho, aas-paas koi immediate support na ho, aur setup ka high pehle break na ho (high pehle toota = invalid). Entry: setup candle ke low ke neeche (0.08\u00d7ATR buffer), SL: setup candle ke high ke upar (buffer ke saath), default target 1:1. RDS ko trail bhi kar sakte hain; exit ke baad naya setup bane to fresh re-entry allowed. Average losers mat karo \u2014 pyramiding sirf positive trade me. \u26a0 APPROX: real order-flow delta available nahi \u2014 absorption wick proxy use hota hai (red + upper wick = positive delta absorbed; green + lower wick = negative delta absorbed). Intraday ke liye; real money se pehle backtest karein.',
   '41 \u00b7 Mean Reversal Buy (MR Buy \u00b7 approx)': 'Market profile balance-day play (8th video): sirf 30m timeframe aur India (NSE/BSE) symbols par \u2014 crypto/forex ya doosre TF par ye strategy neutral rehti hai. Previous day ke 30m candles se TPO-style market profile approx banta hai (24 price bins, 70% value area, POC). Aaj ka open previous day value area ke andar ho = balance day. Phir price previous day low par aaye aur wahan ignition buy (IGB proxy: green+negative ya red+positive absorption candle) bane to uske high ke upar entry (0.08\u00d7ATR buffer), SL setup candle ke low ke neeche (+buffer), Target = aaj ka opening location (day open). Din khatam hote hi position close \u2014 intraday only, no overnight. \u26a0 APPROX: real market-profile / order-flow feed nahi hai; value area candles se TPO approx hai aur IGB candle-absorption proxy hai.',
-  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)': 'Market profile balance-day play (8th video, mirror): sirf 30m timeframe aur India (NSE/BSE) symbols par \u2014 crypto/forex ya doosre TF par neutral. Previous day ke 30m candles se TPO-style market profile approx (24 bins, 70% value area, POC). Aaj ka open previous day value area ke andar ho = balance day. Phir price previous day high par aaye aur wahan ignition sell (IGS proxy: red+positive ya green+negative absorption candle) bane to uske low ke neeche entry (0.08\u00d7ATR buffer), SL setup candle ke high ke upar (+buffer), Target = aaj ka opening location (day open). Din khatam hote hi position close \u2014 intraday only, no overnight. \u26a0 APPROX: real market-profile / order-flow feed nahi hai; value area TPO approx hai aur IGS candle-absorption proxy hai.'
+  '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)': 'Market profile balance-day play (8th video, mirror): sirf 30m timeframe aur India (NSE/BSE) symbols par \u2014 crypto/forex ya doosre TF par neutral. Previous day ke 30m candles se TPO-style market profile approx (24 bins, 70% value area, POC). Aaj ka open previous day value area ke andar ho = balance day. Phir price previous day high par aaye aur wahan ignition sell (IGS proxy: red+positive ya green+negative absorption candle) bane to uske low ke neeche entry (0.08\u00d7ATR buffer), SL setup candle ke high ke upar (+buffer), Target = aaj ka opening location (day open). Din khatam hote hi position close \u2014 intraday only, no overnight. \u26a0 APPROX: real market-profile / order-flow feed nahi hai; value area TPO approx hai aur IGS candle-absorption proxy hai.',
+  '43 \u00b7 Ignition Buy (IGB \u00b7 approx)': 'Ignition Buy (Class 7 order flow reversal at support): IGB-1 = green candle + negative delta, IGB-2 = red candle + positive delta (approx: wick absorption). Context: price support par aaya ho, setup candle is fall ka lowest ho (fresh swing low), aur high pehle break ho \u2014 agar low pehle toota to setup invalid. Entry: setup candle high ke upar (0.08\u00d7ATR buffer), SL: setup low ke neeche (buffer ke saath), target 1:1, max 20 candles. Sirf major support par. \u26a0 APPROX: real delta feed nahi hai \u2014 absorption wick proxy use hota hai; support zone recent swing low + ATR se approx hai. Intraday; backtest karke use karein.',
+  '44 \u00b7 Ignition Sell (IGS \u00b7 approx)': 'Ignition Sell (Class 7 order flow reversal at resistance, mirror): IGS-1 = red candle + positive delta, IGS-2 = green candle + negative delta (approx: wick absorption). Context: price resistance par aaya ho, setup candle is rise ka highest ho (fresh swing high), aur low pehle break ho \u2014 agar high pehle toota to setup invalid. Entry: setup candle low ke neeche (0.08\u00d7ATR buffer), SL: setup high ke upar (buffer ke saath), target 1:1, max 20 candles. Sirf major resistance par. \u26a0 APPROX: real delta feed nahi hai \u2014 absorption wick proxy use hota hai; resistance zone recent swing high + ATR se approx hai. Intraday; backtest karke use karein.',
+  '45 \u00b7 OF Momentum Buy (approx)': 'Order Flow Momentum Buy (Class 4): buying momentum candle = green candle jo range ke top 25% me close ho, body range ka 50%+ ho, upper wick 15% se chhoti ho, aur volume 20-bar average se 1.5\u00d7 zyada ho (volume data na ho to range >= 1.25\u00d7ATR). Location filter: 20-bar support ke paas ho aur resistance se thoda door ho (resistance par momentum buy nahi). Entry: candle high + 0.08\u00d7ATR buffer; SL: candle low - buffer; target 2R; low pehle toota = invalid; max 20 candles. \u26a0 APPROX: real order-flow imbalance/imbalance clusters nahi hain \u2014 momentum candle ko price action + volume/range proxy se pakda gaya hai. Intraday; backtest karke use karein.',
+  '46 \u00b7 OF Momentum Sell (approx)': 'Order Flow Momentum Sell (Class 4, mirror): selling momentum candle = red candle jo range ke bottom 25% me close ho, body range ka 50%+, lower wick 15% se chhoti, aur volume 20-bar average se 1.5\u00d7 (volume na ho to range >= 1.25\u00d7ATR). Location filter: 20-bar resistance ke paas ho aur support se thoda door ho (support par momentum sell nahi). Entry: candle low - 0.08\u00d7ATR buffer; SL: candle high + buffer; target 2R; high pehle toota = invalid; max 20 candles. \u26a0 APPROX: real order-flow imbalance feed nahi hai \u2014 price action + volume/range proxy. Intraday; backtest karke use karein.'
 };
 const run = (n, D) => {
   const f = ST[n];
