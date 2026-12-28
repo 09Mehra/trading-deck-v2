@@ -4,6 +4,8 @@ Personal trading dashboard (local Flask app): crypto + **Indian market (NIFTY, B
 
 > Sirf analysis aur educational purpose ke liye. Ye financial advice nahi hai aur koi order place nahi karta.
 
+> 📘 **Order Flow Master Prompt:** poora order-flow course data (Class 1–11 + doubt sessions), 15 approx strategies ka exact spec, aur dashboard ka full build spec + acceptance checklist ek self-contained file me — [`ORDER_FLOW_MASTER_PROMPT.md`](ORDER_FLOW_MASTER_PROMPT.md). Isse kisi bhi AI/developer ko de kar poora system dobara banwa ya extend karwa sakte hain.
+
 ## Chalayein
 
 1. `config.json` kholein (AI optional hai, baaki sab bina key ke chalta hai).
