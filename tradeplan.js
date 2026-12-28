@@ -192,6 +192,32 @@ function tpRenderHead() {
       <button class="xbtn" type="button" id="tpClose" title="Band karo (Esc)" aria-label="Band karo">\u2715</button>
     </div>`;
 }
+/* Class 11 (11th video) helper: last setup/breakout candle wide ho (range >= 1.3×ATR)
+   to 50% aur 75% pullback entry levels + chhota SL dikhao. Sirf setup-candle
+   breakout wali order-flow strategies par (IGB/IGS, OF Momentum, RDB/RDS, HWB/HWS). */
+function tpPullbackHint(name, ctx) {
+  if (!ctx || !ctx.D || !Array.isArray(ctx.D.c)) return null;
+  if (!/Ignition|OF Momentum|R-Delta|High Wave/.test(name)) return null;
+  const A = ctx.atrS || atr(ctx.D.h, ctx.D.l, ctx.D.c, 14);
+  const sg = (ctx.sgCache && ctx.sgCache[name]) || run(name, ctx.D);
+  if (!Array.isArray(sg)) return null;
+  let t = -1;
+  for (let i = sg.length - 1; i > 0; i--) {
+    if ((sg[i] || 0) !== (sg[i - 1] || 0) && sg[i] !== 0) { t = i; break; }
+  }
+  if (t < 1) return null;
+  const D = ctx.D, a = A[t], rng = D.h[t] - D.l[t];
+  if (!(a > 0) || !(rng >= 1.3 * a)) return null;
+  const dir = sg[t] > 0 ? 1 : -1, buf = 0.08 * a, trigBuf = 0.06 * a;
+  const sl = dir > 0 ? D.l[t] - buf : D.h[t] + buf;
+  const e50 = dir > 0 ? D.h[t] - 0.5 * rng : D.l[t] + 0.5 * rng;
+  const e75 = dir > 0 ? D.h[t] - 0.75 * rng : D.l[t] + 0.75 * rng;
+  const chase = dir > 0 ? D.h[t] + trigBuf : D.l[t] - trigBuf;
+  const r50 = Math.abs(e50 - sl), r75 = Math.abs(e75 - sl), rChase = Math.abs(chase - sl);
+  if (!(r50 > 0) || !(r75 > 0) || !(rChase > r75)) return null;
+  return { t, dir, ts: ctx.k[t][0], rng, rngK: rng / a, sl, e50, e75, chase, r50, r75, rChase, cut: (1 - r75 / rChase) * 100 };
+}
+
 function tpRenderInfo() {
   const st = tpState, box = $('tpInfo');
   if (!st || !box) return;
@@ -232,6 +258,21 @@ function tpRenderInfo() {
       </div>
     </div>`;
 
+  /* Class 11: wide setup candle ka 50% / 75% pullback entry card */
+  const pb = tpPullbackHint(st.name, ctx);
+  const pbLong = pb && pb.dir > 0;
+  const pbCard = pb ? `
+    <div class="tp-card">
+      <h4>\ud83e\uddf2 Class 11 \u00b7 Wide candle pullback entry (50% / 75%)</h4>
+      <div class="tp-logic">
+        <p>Last setup candle (${tpDate(pb.ts, ctx.tf !== '1d')} \u00b7 ${pbLong ? 'LONG' : 'SHORT'}) wide thi \u2014 range <b>${tpAxis(pb.rng)}</b> = <b>${pb.rngK.toFixed(1)}\u00d7ATR</b>. Breakout ke baad chase karne ki jagah pullback par limit entry se SL bahut chhota ho jata hai (11th video rule):</p>
+        <p><b>\u25cf 50% entry</b> ${tpLevel(ctx.sym, pb.e50)} \u00b7 SL ${tpLevel(ctx.sym, pb.sl)} \u00b7 risk <b>${tpAxis(pb.r50)}</b> pts (${(pb.r50 / pb.e50 * 100).toFixed(2)}%) \u2014 safer fill, thoda bada SL.</p>
+        <p><b>\u25cf 75% entry (aggressive)</b> ${tpLevel(ctx.sym, pb.e75)} \u00b7 SL ${tpLevel(ctx.sym, pb.sl)} \u00b7 risk <b>${tpAxis(pb.r75)}</b> pts (${(pb.r75 / pb.e75 * 100).toFixed(2)}%) \u2014 ${pbLong ? 'candle low' : 'candle high'} se sirf 25% range andar.</p>
+        <p><b>Chase (candle ${pbLong ? 'high' : 'low'} + 0.06\u00d7ATR)</b> ${tpLevel(ctx.sym, pb.chase)} \u00b7 risk <b>${tpAxis(pb.rChase)}</b> pts \u2192 75% pullback se risk <b>${pb.cut.toFixed(0)}% kam</b>.</p>
+        <p><b>Note:</b> ye last setup candle ka reference hai \u2014 fill tabhi jab price pullback kare (limit order); SL hamesha candle ke doosre extreme ke bahar; pullback aane se pehle opposing extreme toot gaya to setup cancel. Target 1R (pullback entry se) ya strategy ka normal target.</p>
+      </div>
+    </div>` : '';
+
   const chips = (stats.setups || []).slice(-7).reverse().map(s => {
     const longS = s.dir > 0;
     let cls = '', lbl = '';
@@ -267,7 +308,7 @@ function tpRenderInfo() {
 
   const note = `<div class="tp-note">\u26a0 Historical simulation: har setup ka entry signal candle ke close par, SL/T1/T2 us waqt ke ATR(14) se (1.5\u00d7ATR risk; T1 1.5R, T2 3R). Touch basis \u2014 fees/slippage nahi; ek hi candle me SL aur target dono touch ho to SL pehle maana gaya (conservative); setup strategy ke exit signal, max ${TP_MAX_HOLD} candles ya data end par band hota hai. Chart markers: \u25b2\u25bc setup entry \u00b7 <span class="up">green</span> target hit \u00b7 <span class="dn">red</span> SL \u00b7 grey exit/timeout \u00b7 gold active. Past performance future guarantee nahi \u2014 sirf educational analysis, financial advice nahi.</div>`;
 
-  box.innerHTML = planCard + logicCard + histCard + note;
+  box.innerHTML = planCard + pbCard + logicCard + histCard + note;
 }
 
 /* ---------- canvas: candles + Entry/SL/T1/T2 zones + historical setup markers ---------- */

@@ -856,7 +856,215 @@ function stratOfMomB(D) { return ofMomentumBacktest(D, 1); }
 function stratOfMomS(D) { return ofMomentumBacktest(D, -1); }
 stratOfMomB.raw = true; stratOfMomS.raw = true;
 
-/* ---------- 46 strategies + AI composite ---------- */
+/* ==========================================================================
+   11th video (Order Flow special / "Beyond Footprints") approx:
+   47-48 High Wave Candle (HWB/HWS), 49-50 Consumption Breakout (CBB/CBS),
+   51-52 Wide Candle Pullback entry (WPB/WPS).
+   NOTE: dashboard me sirf OHLCV candles hain (real footprint/delta feed nahi),
+   isliye ye sab candle-shape + level + ATR proxy (approx) hai.
+   ========================================================================== */
+/* High Wave Candle (Class 11): chhoti body + dono taraf lambi lagbhag barabar
+   wicks (dono side exhaustion — na strong buyers na strong sellers). Valid tabhi
+   jab price pehle iske against move kar chuka ho:
+     HWB = pehle girawat (last 5 candles me >= 0.8×ATR fall + close EMA20 ke neeche)
+     HWS = pehle chadhai (>= 0.8×ATR rise + close EMA20 ke upar)
+   Candle: range >= 1.2×ATR, body <= 35% range, dono wicks >= 25% range,
+   wick difference <= 30% range.
+   Entry: candle high (HWB) / low (HWS) ke paar 0.06×ATR buffer par (close ka
+   wait nahi); SL candle ke doosre extreme + buffer; target 1R; opposing
+   extreme pehle toote to setup invalid; pending 10 candles, max hold 20. */
+function highWaveBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  const e20 = ema(c, 20);
+  const out = c.map(() => 0);
+  let pos = 0, stop = 0, target = 0, bars = 0, pend = null;
+  for (let i = 62; i < c.length; i++) {
+    const ai = a[i] || 0;
+    if (pos !== 0) {
+      bars++;
+      const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+      const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+      if (hitSL || hitTP || bars >= 20) { pos = 0; bars = 0; }
+    }
+    if (pos === 0 && pend) {
+      const buf = 0.06 * ai;
+      const trig = dir > 0 ? pend.hi + buf : pend.lo - buf;
+      const inv = dir > 0 ? pend.lo - buf : pend.hi + buf;
+      const invHit = dir > 0 ? l[i] <= inv : h[i] >= inv;
+      const trigHit = dir > 0 ? h[i] >= trig : l[i] <= trig;
+      if (invHit) pend = null;
+      else if (trigHit) {
+        const entry = trig;
+        if (dir > 0) { stop = pend.lo - buf; target = entry + (entry - stop); pos = 1; }
+        else { stop = pend.hi + buf; target = entry - (stop - entry); pos = -1; }
+        bars = 0; pend = null;
+      } else if (++pend.age > 10) pend = null;
+    }
+    if (pos === 0 && !pend && i < c.length - 1) {
+      const rng = h[i] - l[i];
+      if (rng >= 1.2 * ai) {
+        const body = Math.abs(c[i] - o[i]);
+        const upW = h[i] - Math.max(o[i], c[i]), loW = Math.min(o[i], c[i]) - l[i];
+        const wave = body <= 0.35 * rng && upW >= 0.25 * rng && loW >= 0.25 * rng && Math.abs(upW - loW) <= 0.30 * rng;
+        if (wave) {
+          const mv = dir > 0
+            ? c[i - 1] <= c[i - 6] - 0.8 * ai && c[i - 1] < e20[i - 1]
+            : c[i - 1] >= c[i - 6] + 0.8 * ai && c[i - 1] > e20[i - 1];
+          if (mv) pend = { hi: h[i], lo: l[i], age: 0 };
+        }
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function stratHwB(D) { return highWaveBacktest(D, 1); }
+function stratHwS(D) { return highWaveBacktest(D, -1); }
+stratHwB.raw = true; stratHwS.raw = true;
+
+/* Consumption Breakout (Class 11): genuine breakout se pehle price ko level par
+   time bitana padta hai (NRC / chhota 1-2 candle pullback = opposing orders
+   consume). Direct touch-and-break = fake hone ka chance zyada.
+   - Level: last 10 candles ka swing high (CBB) / swing low (CBS), consolidation
+     bars se pehle.
+   - Consumption zone: pichhle 5 candles level ke paas simte ho — avg range
+     <= 0.8×ATR, koi range > 1.8×ATR nahi, kam se kam 2 touches (0.5×ATR),
+     koi close level ke paar 0.1×ATR se zyada nahi, high poke <= 0.5×ATR,
+     neeche dip <= 1.6×ATR.
+   - Breakout candle: momentum candle — range >= 1.0×ATR, body >= 50% range,
+     close top/bottom 32% me, opposing wick <= 25%, level ke paar >= 0.08×ATR.
+   Entry: breakout candle close; SL: consolidation + breakout candle ke extreme
+   se 0.08×ATR bahar; target 2R; max hold 20, exit ke baad 2 candle cooldown. */
+function consumptionBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  const out = c.map(() => 0);
+  const K = 5, LB = 10;
+  let pos = 0, stop = 0, target = 0, bars = 0, cool = 0;
+  for (let i = 62; i < c.length; i++) {
+    const ai = a[i] || 0;
+    if (cool > 0) cool--;
+    if (pos !== 0) {
+      bars++;
+      const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+      const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+      if (hitSL || hitTP || bars >= 20) { pos = 0; bars = 0; cool = 2; }
+    }
+    if (pos === 0 && cool === 0) {
+      const s = i - K;
+      const lvl = dir > 0 ? Math.max(...h.slice(s - LB, s)) : Math.min(...l.slice(s - LB, s));
+      let avgR = 0, maxR = 0, touches = 0, ok = true;
+      for (let j = s; j < i; j++) {
+        const rr0 = h[j] - l[j]; avgR += rr0; maxR = Math.max(maxR, rr0);
+        const top = Math.max(o[j], c[j]), bot = Math.min(o[j], c[j]);
+        if (dir > 0) {
+          if (h[j] >= lvl - 0.5 * ai) touches++;
+          if (bot > lvl + 0.1 * ai || h[j] > lvl + 0.5 * ai || l[j] < lvl - 1.6 * ai) ok = false;
+        } else {
+          if (l[j] <= lvl + 0.5 * ai) touches++;
+          if (top < lvl - 0.1 * ai || l[j] < lvl - 0.5 * ai || h[j] > lvl + 1.6 * ai) ok = false;
+        }
+      }
+      avgR /= K;
+      const rng = h[i] - l[i], body = Math.abs(c[i] - o[i]);
+      const upW = h[i] - Math.max(o[i], c[i]), loW = Math.min(o[i], c[i]) - l[i];
+      if (ok && touches >= 2 && avgR <= 0.8 * ai && maxR <= 1.8 * ai && rng >= ai) {
+        let sig = false;
+        if (dir > 0) sig = c[i] > o[i] && body >= 0.5 * rng && (c[i] - l[i]) >= 0.68 * rng && upW <= 0.25 * rng && c[i] > lvl + 0.08 * ai;
+        else sig = c[i] < o[i] && body >= 0.5 * rng && (h[i] - c[i]) >= 0.68 * rng && loW <= 0.25 * rng && c[i] < lvl - 0.08 * ai;
+        if (sig) {
+          const entry = c[i];
+          const consLo = Math.min(...l.slice(s, i + 1)), consHi = Math.max(...h.slice(s, i + 1));
+          if (dir > 0) { stop = Math.min(consLo, l[i]) - 0.08 * ai; target = entry + 2 * (entry - stop); pos = 1; }
+          else { stop = Math.max(consHi, h[i]) + 0.08 * ai; target = entry - 2 * (stop - entry); pos = -1; }
+          bars = 0;
+        }
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function stratCbB(D) { return consumptionBacktest(D, 1); }
+function stratCbS(D) { return consumptionBacktest(D, -1); }
+stratCbB.raw = true; stratCbS.raw = true;
+
+/* Wide Candle Pullback entry (Class 11): setup candle bada ho to breakout ke
+   baad chase mat karo — 50%/75% pullback par limit entry se SL bahut chhota ho
+   jata hai. Yahan aggressive 75% variant (candle ke extreme se 25% andar):
+   - Setup candle: range >= 1.4×ATR, body >= 50% range, close top/bottom 28%
+     me, opposing wick <= 20%, aur 20-bar high/low ka fresh breakout.
+   - Activation: pehle setup candle ka high (WPB) / low (WPS) 0.08×ATR buffer
+     ke saath break kare — tabhi pullback entry valid.
+   - Entry: long me high - 0.75×range (= low + 0.25×range); short me mirror.
+     (Gap ho to open par fill — better price.)
+   - SL: setup candle ke doosre extreme se 0.08×ATR bahar; target 1R; setup
+     extreme pehle toot gaya to cancel; wait max 12 candles, hold max 20. */
+function widePullbackBacktest(D, dir) {
+  const guard = ensureData(D); if (guard) return guard;
+  const { o, h, l, c } = D;
+  const a = rma(trueRange(h, l, c), 14);
+  const out = c.map(() => 0);
+  let pos = 0, stop = 0, target = 0, bars = 0, pend = null;
+  for (let i = 62; i < c.length; i++) {
+    const ai = a[i] || 0;
+    if (pos !== 0) {
+      bars++;
+      const hitSL = pos > 0 ? l[i] <= stop : h[i] >= stop;
+      const hitTP = pos > 0 ? h[i] >= target : l[i] <= target;
+      if (hitSL || hitTP || bars >= 20) { pos = 0; bars = 0; }
+    }
+    if (pos === 0 && pend) {
+      const buf = 0.08 * ai;
+      pend.age++;
+      if (dir > 0) {
+        if (l[i] <= pend.lo - buf) pend = null;
+        else {
+          if (!pend.act && h[i] >= pend.hi + buf) pend.act = true;
+          if (pend.act && l[i] <= pend.entry) {
+            const entry = Math.min(pend.entry, o[i]);
+            stop = pend.lo - buf; target = entry + (entry - stop); pos = 1; bars = 0; pend = null;
+          }
+        }
+      } else {
+        if (h[i] >= pend.hi + buf) pend = null;
+        else {
+          if (!pend.act && l[i] <= pend.lo - buf) pend.act = true;
+          if (pend.act && h[i] >= pend.entry) {
+            const entry = Math.max(pend.entry, o[i]);
+            stop = pend.hi + buf; target = entry - (stop - entry); pos = -1; bars = 0; pend = null;
+          }
+        }
+      }
+      if (pend && pend.age > 12) pend = null;
+    }
+    if (pos === 0 && !pend && i < c.length - 1) {
+      const rng = h[i] - l[i];
+      if (rng >= 1.4 * ai) {
+        const body = Math.abs(c[i] - o[i]);
+        const upW = h[i] - Math.max(o[i], c[i]), loW = Math.min(o[i], c[i]) - l[i];
+        const prevHi = Math.max(...h.slice(i - 20, i)), prevLo = Math.min(...l.slice(i - 20, i));
+        let ok;
+        if (dir > 0) ok = c[i] > o[i] && body >= 0.5 * rng && (c[i] - l[i]) >= 0.72 * rng && upW <= 0.2 * rng && h[i] > prevHi;
+        else ok = c[i] < o[i] && body >= 0.5 * rng && (h[i] - c[i]) >= 0.72 * rng && loW <= 0.2 * rng && l[i] < prevLo;
+        if (ok) {
+          const entry = dir > 0 ? h[i] - 0.75 * rng : l[i] + 0.75 * rng;
+          pend = { hi: h[i], lo: l[i], entry, act: false, age: 0 };
+        }
+      }
+    }
+    out[i] = pos;
+  }
+  return out;
+}
+function stratWpB(D) { return widePullbackBacktest(D, 1); }
+function stratWpS(D) { return widePullbackBacktest(D, -1); }
+stratWpB.raw = true; stratWpS.raw = true;
+
+/* ---------- 52 strategies + AI composite ---------- */
 const ST = {
   'AI Composite (EMA+MACD+RSI)': D => calc(D.c).map(x => x.s >= 2 ? 1 : x.s <= -2 ? -1 : 0),
 
@@ -1045,7 +1253,13 @@ const ST = {
   '43 \u00b7 Ignition Buy (IGB \u00b7 approx)': stratIgB,
   '44 \u00b7 Ignition Sell (IGS \u00b7 approx)': stratIgS,
   '45 \u00b7 OF Momentum Buy (approx)': stratOfMomB,
-  '46 \u00b7 OF Momentum Sell (approx)': stratOfMomS
+  '46 \u00b7 OF Momentum Sell (approx)': stratOfMomS,
+  '47 \u00b7 High Wave Buy (HWB \u00b7 approx)': stratHwB,
+  '48 \u00b7 High Wave Sell (HWS \u00b7 approx)': stratHwS,
+  '49 \u00b7 Consumption Breakout (CBB \u00b7 approx)': stratCbB,
+  '50 \u00b7 Consumption Breakdown (CBS \u00b7 approx)': stratCbS,
+  '51 \u00b7 Wide Pullback Buy (WPB \u00b7 approx)': stratWpB,
+  '52 \u00b7 Wide Pullback Sell (WPS \u00b7 approx)': stratWpS
 };
 
 const SN = Object.keys(ST);
@@ -1060,6 +1274,12 @@ const OF_STRATS = [
   '42 \u00b7 Mean Reversal Sell (MR Sell \u00b7 approx)',
   '45 \u00b7 OF Momentum Buy (approx)',
   '46 \u00b7 OF Momentum Sell (approx)',
+  '47 \u00b7 High Wave Buy (HWB \u00b7 approx)',
+  '48 \u00b7 High Wave Sell (HWS \u00b7 approx)',
+  '49 \u00b7 Consumption Breakout (CBB \u00b7 approx)',
+  '50 \u00b7 Consumption Breakdown (CBS \u00b7 approx)',
+  '51 \u00b7 Wide Pullback Buy (WPB \u00b7 approx)',
+  '52 \u00b7 Wide Pullback Sell (WPS \u00b7 approx)',
   '38 \u00b7 WRC Failure'
 ];
 
@@ -1111,7 +1331,13 @@ const SDESC = {
   '43 \u00b7 Ignition Buy (IGB \u00b7 approx)': 'Ignition Buy (Class 7 order flow reversal at support): IGB-1 = green candle + negative delta, IGB-2 = red candle + positive delta (approx: wick absorption). Context: price support par aaya ho, setup candle is fall ka lowest ho (fresh swing low), aur high pehle break ho \u2014 agar low pehle toota to setup invalid. Entry: setup candle high ke upar (0.08\u00d7ATR buffer), SL: setup low ke neeche (buffer ke saath), target 1:1, max 20 candles. Sirf major support par. \u26a0 APPROX: real delta feed nahi hai \u2014 absorption wick proxy use hota hai; support zone recent swing low + ATR se approx hai. Intraday; backtest karke use karein.',
   '44 \u00b7 Ignition Sell (IGS \u00b7 approx)': 'Ignition Sell (Class 7 order flow reversal at resistance, mirror): IGS-1 = red candle + positive delta, IGS-2 = green candle + negative delta (approx: wick absorption). Context: price resistance par aaya ho, setup candle is rise ka highest ho (fresh swing high), aur low pehle break ho \u2014 agar high pehle toota to setup invalid. Entry: setup candle low ke neeche (0.08\u00d7ATR buffer), SL: setup high ke upar (buffer ke saath), target 1:1, max 20 candles. Sirf major resistance par. \u26a0 APPROX: real delta feed nahi hai \u2014 absorption wick proxy use hota hai; resistance zone recent swing high + ATR se approx hai. Intraday; backtest karke use karein.',
   '45 \u00b7 OF Momentum Buy (approx)': 'Order Flow Momentum Buy (Class 4): buying momentum candle = green candle jo range ke top 25% me close ho, body range ka 50%+ ho, upper wick 15% se chhoti ho, aur volume 20-bar average se 1.5\u00d7 zyada ho (volume data na ho to range >= 1.25\u00d7ATR). Location filter: 20-bar support ke paas ho aur resistance se thoda door ho (resistance par momentum buy nahi). Entry: candle high + 0.08\u00d7ATR buffer; SL: candle low - buffer; target 2R; low pehle toota = invalid; max 20 candles. \u26a0 APPROX: real order-flow imbalance/imbalance clusters nahi hain \u2014 momentum candle ko price action + volume/range proxy se pakda gaya hai. Intraday; backtest karke use karein.',
-  '46 \u00b7 OF Momentum Sell (approx)': 'Order Flow Momentum Sell (Class 4, mirror): selling momentum candle = red candle jo range ke bottom 25% me close ho, body range ka 50%+, lower wick 15% se chhoti, aur volume 20-bar average se 1.5\u00d7 (volume na ho to range >= 1.25\u00d7ATR). Location filter: 20-bar resistance ke paas ho aur support se thoda door ho (support par momentum sell nahi). Entry: candle low - 0.08\u00d7ATR buffer; SL: candle high + buffer; target 2R; high pehle toota = invalid; max 20 candles. \u26a0 APPROX: real order-flow imbalance feed nahi hai \u2014 price action + volume/range proxy. Intraday; backtest karke use karein.'
+  '46 \u00b7 OF Momentum Sell (approx)': 'Order Flow Momentum Sell (Class 4, mirror): selling momentum candle = red candle jo range ke bottom 25% me close ho, body range ka 50%+, lower wick 15% se chhoti, aur volume 20-bar average se 1.5\u00d7 (volume na ho to range >= 1.25\u00d7ATR). Location filter: 20-bar resistance ke paas ho aur support se thoda door ho (support par momentum sell nahi). Entry: candle low - 0.08\u00d7ATR buffer; SL: candle high + buffer; target 2R; high pehle toota = invalid; max 20 candles. \u26a0 APPROX: real order-flow imbalance feed nahi hai \u2014 price action + volume/range proxy. Intraday; backtest karke use karein.',
+  '47 \u00b7 High Wave Buy (HWB \u00b7 approx)': 'High Wave Candle Buy (11th video): high wave candle = chhoti body (range ka 35% ya kam) + dono taraf lambi lagbhag barabar wicks (\u226525% range each, difference \u226430% range) + wide range (\u22651.2\u00d7ATR). Matlab dono side ke traders exhausted hain \u2014 na strong buyers na strong sellers. Valid sirf tab jab price pehle iske against gir chuka ho: last 5 candles me \u22650.8\u00d7ATR fall aur close EMA20 ke neeche (downtrend ke bottom par high wave). Entry: candle high ke upar 0.06\u00d7ATR buffer par (close ka wait nahi, intraday trigger); SL: candle low ke neeche + buffer; target 1R; low pehle toot gaya to setup cancel; 10 candles tak pending, max hold 20. Chhoti body + equal wicks = dono taraf ka exhaustion, isliye breakout side me trade. \u26a0 APPROX: candle-shape + ATR proxy hai, real order-flow footprint nahi. Intraday ke liye; backtest karein.',
+  '48 \u00b7 High Wave Sell (HWS \u00b7 approx)': 'High Wave Candle Sell (11th video, mirror): high wave candle = chhoti body (\u226435% range) + dono taraf lambi lagbhag barabar wicks (\u226525% each, difference \u226430% range) + range \u22651.2\u00d7ATR. Valid sirf tab jab price pehle upar chadh chuka ho: last 5 candles me \u22650.8\u00d7ATR rise aur close EMA20 ke upar (uptrend ke top par high wave = buyers bhi exhausted, sellers bhi). Entry: candle low ke neeche 0.06\u00d7ATR buffer par; SL: candle high ke upar + buffer; target 1R; high pehle toot gaya to setup cancel; 10 candles tak pending, max hold 20. \u26a0 APPROX: candle-shape + ATR proxy, real order-flow nahi. Intraday ke liye; backtest karein.',
+  '49 \u00b7 Consumption Breakout (CBB \u00b7 approx)': 'Consumption Breakout (11th video): asli breakout se pehle price ko resistance par time bitana padta hai \u2014 NRC ya chhota 1\u20132 candle pullback se opposing orders consume hote hain. Direct touch-and-break (bina consumption ke) fake hone ka chance zyada. Yahan: last 10 candles ka swing high level liya jata hai; pichhle 5 candles us level ke paas simte ho (avg range \u22640.8\u00d7ATR, koi range >1.8\u00d7ATR nahi, kam se kam 2 touches 0.5\u00d7ATR ke andar, koi close level se 0.1\u00d7ATR se zyada upar nahi, high poke \u22640.5\u00d7ATR, neeche dip \u22641.6\u00d7ATR). Breakout candle momentum candle honi chahiye: range \u22651.0\u00d7ATR, body \u226550% range, close top 32% me, upper wick \u226425%, close level ke 0.08\u00d7ATR upar. Entry: breakout candle close; SL: consolidation + breakout ka lowest point \u2212 0.08\u00d7ATR; target 2R; max hold 20, exit ke baad 2 candle cooldown. \u26a0 APPROX: real order-flow consumption/footprint data nahi \u2014 price action + range contraction proxy. Intraday; backtest karein.',
+  '50 \u00b7 Consumption Breakdown (CBS \u00b7 approx)': 'Consumption Breakdown (11th video, mirror): support todne se pehle price ko wahan time bitana padta hai \u2014 NRC ya chhota pullback se buying orders consume. Yahan: last 10 candles ka swing low level; pichhle 5 candles us level ke paas simte ho (avg range \u22640.8\u00d7ATR, koi range >1.8\u00d7ATR nahi, kam se kam 2 touches 0.5\u00d7ATR ke andar, koi close level se 0.1\u00d7ATR se zyada neeche nahi, low poke \u22640.5\u00d7ATR, upar dip \u22641.6\u00d7ATR). Breakdown candle: range \u22651.0\u00d7ATR, body \u226550% range, close bottom 32% me, lower wick \u226425%, close level ke 0.08\u00d7ATR neeche. Entry: candle close; SL: consolidation + breakout ka highest point + 0.08\u00d7ATR; target 2R; max hold 20, 2 candle cooldown. \u26a0 APPROX: OHLCV proxy, real footprint nahi. Intraday; backtest karein.',
+  '51 \u00b7 Wide Pullback Buy (WPB \u00b7 approx)': 'Wide Candle 75% Pullback Buy (11th video entry technique): jab setup candle badi (wide) ho to breakout ke baad chase mat karo \u2014 50% ya 75% pullback par limit entry se SL bahut chhota ho jata hai. Setup candle: range \u22651.4\u00d7ATR, body \u226550% range, close top 28% me, upper wick \u226420%, aur last 20 candles ke high ka fresh breakout. Pehle activation chahiye: candle high 0.08\u00d7ATR buffer ke saath break ho. Phir 75% pullback level (high \u2212 0.75\u00d7range = low + 25% range) par limit entry; agar gap se open neeche ho to open par fill. SL: setup candle ke low se 0.08\u00d7ATR neeche (chhota SL); target 1R; setup low pehle toot gaya to cancel; 12 candles tak wait, max hold 20. (50% entry ek safer variant hai \u2014 thoda bada SL, zyada fill chance.) \u26a0 APPROX: OHLCV price-action proxy. Intraday; backtest karein.',
+  '52 \u00b7 Wide Pullback Sell (WPS \u00b7 approx)': 'Wide Candle 75% Pullback Sell (11th video, mirror): bade red breakdown candle ke baad chase mat karo \u2014 75% pullback par limit entry se SL chhota. Setup: range \u22651.4\u00d7ATR, body \u226550% range, close bottom 28% me, lower wick \u226420%, last 20 candles ke low ka fresh breakdown. Activation: candle low 0.08\u00d7ATR buffer ke saath toote. Entry: 75% pullback level (low + 0.75\u00d7range = high \u2212 25% range) par limit sell; gap se open upar ho to open par fill. SL: setup candle ke high + 0.08\u00d7ATR; target 1R; setup high pehle toot gaya to cancel; 12 candles tak wait, max hold 20. (50% entry safer variant.) \u26a0 APPROX: OHLCV price-action proxy. Intraday; backtest karein.'
 };
 const run = (n, D) => {
   const f = ST[n];

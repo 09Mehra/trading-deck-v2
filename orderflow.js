@@ -58,6 +58,9 @@ function ofCat(name) {
   if (/Mean Reversal/.test(name)) return 'Market Profile';
   if (/OF Momentum/.test(name)) return 'Momentum';
   if (/WRC/.test(name)) return 'Failed Breakout';
+  if (/High Wave/.test(name)) return 'High Wave';
+  if (/Consumption/.test(name)) return 'Breakout';
+  if (/Wide Pullback/.test(name)) return 'Pullback Entry';
   return 'Order Flow';
 }
 function ofTag(m, i) {
