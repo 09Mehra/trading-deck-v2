@@ -29,7 +29,7 @@ const OF = {
   sym: '', tf: '', src: '', at: 0, lastTick: 0,
   k: null, D: null, m: null, rows: [], sgn: {}, sel: null, bias: null,
   levels: { list: [], kind: 'sr' }, hover: null, bound: false, layout: null, msg: '',
-  mode: store.get('td2_ofmode', 'simple') === 'full' ? 'full' : 'simple',
+  mode: ['simple', 'full', 'gchart'].includes(store.get('td2_ofmode', 'simple')) ? store.get('td2_ofmode', 'simple') : 'simple',
   win: store.get('td2_ofwin', 140),
   opts: Object.assign({}, OF_OPTS_DEF, store.get('td2_ofopts', {}) || {})
 };
@@ -184,6 +184,16 @@ function ofBias(m, i, rows) {
 function ofRenderLegend() {
   const lg = $('ofLegend');
   if (!lg) return;
+  if (OF.mode === 'gchart') {
+    const st = OF_GC.error ? '\u26a0 ' + OF_GC.error : (!OF_GC.ready ? (OF_GC.loading ? 'load ho raha hai\u2026' : 'GoCharting chip dabao') : 'ready');
+    lg.innerHTML = [
+      '<span><b style="color:#4fd1e8">\ud83d\udcc8</b> GoCharting SDK chart \u2014 candles dashboard data se</span>',
+      '<span>Toolbar: indicators \u00b7 drawings \u00b7 chart type</span>',
+      '<span>Strategy markers + \u0394 proxy ke liye Simple / Full</span>',
+      `<span class="mut">Demo SDK key \u00b7 internet chahiye \u00b7 ${esc(st)}</span>`
+    ].join('');
+    return;
+  }
   if (OF.mode === 'simple') {
     const lvTxt = OF.levels && OF.levels.kind === 'va' ? 'Value Area (VAH/POC/VAL) + PDH/PDL' : '20-bar Support / Resistance';
     const selTxt = OF.sel ? ' \u2014 ' + ofShortName(OF.sel) : '';
@@ -204,10 +214,11 @@ function ofRenderLegend() {
   ].join('');
 }
 function ofSyncChips() {
-  const simple = OF.mode === 'simple';
   document.querySelectorAll('#ofMode [data-ofmode]').forEach(b => b.classList.toggle('on', b.dataset.ofmode === OF.mode));
   document.querySelectorAll('#ofOpts [data-ofopt]').forEach(b => b.classList.toggle('on', !!OF.opts[b.dataset.ofopt]));
-  const opts = $('ofOpts'); if (opts) opts.hidden = simple;
+  /* Overlay chips sirf Full me; window chips Simple/Full me (GoCharting khud zoom/pan karta hai) */
+  const opts = $('ofOpts'); if (opts) opts.hidden = OF.mode !== 'full';
+  const wins = $('ofWins'); if (wins) wins.hidden = OF.mode === 'gchart';
   document.querySelectorAll('#ofWins [data-ofwin]').forEach(b => b.classList.toggle('on', +b.dataset.ofwin === OF.win));
   ofRenderLegend();
 }
@@ -405,7 +416,8 @@ function ofTick() {
   OF.D.c[n - 1] = last[4]; OF.D.h[n - 1] = last[2]; OF.D.l[n - 1] = last[3];
   OF.m = ofMetrics(OF.D);
   ofRenderProfile();
-  ofDraw();
+  if (OF.mode === 'gchart') ofGcPushTick();
+  else ofDraw();
 }
 
 function ofAutoRefresh() {
@@ -428,6 +440,17 @@ function ofStateChanged() {
 function ofDraw() {
   const wrap = $('ofChart'), cv = $('ofCanvas');
   if (!wrap || !cv || !OF.view) return;
+  /* GoCharting mode: canvas chhupa kar SDK chart dikhao (Simple/Full pehle jaise) */
+  if (OF.mode === 'gchart') {
+    cv.hidden = true;
+    const oh = $('ofOhlc'); if (oh) oh.hidden = true;
+    const gc = $('ofGcChart'); if (gc) gc.hidden = false;
+    ofGcShow();
+    return;
+  }
+  const gcOff = $('ofGcChart'); if (gcOff) gcOff.hidden = true;
+  const gclOff = $('ofGcLoad'); if (gclOff) gclOff.hidden = true;
+  cv.hidden = false;
   const W = Math.max(300, wrap.clientWidth || 0), H = Math.max(320, wrap.clientHeight || 0);
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
@@ -704,6 +727,269 @@ function ofDraw() {
   OF.layout = { start, win, step, plotL, plotR, priceTop, priceBot, bottom, n };
 }
 
+/* ---------- GoCharting SDK chart (Order Flow ka teesra chart mode) ----------
+   GoCharting ka professional chart SDK (UMD bundle, demo license key) hamare
+   hi /api/candles data se feed hota hai — wahi OHLCV jo Simple/Full chart me
+   dikhta hai. Indicators / drawings / chart types SDK ke toolbar se milte hain.
+   NOTE: SDK script internet se gocharting.com se aata hai (pehli baar ~4 MB)
+   aur demo key sirf evaluation ke liye hai — production ke liye GoCharting
+   license chahiye. Load/init fail ho to Simple/Full chart pehle jaise chalte hain. */
+const OF_GC_SDK = 'https://gocharting.com/sdk/library/demo-550e8400-e29b-41d4-a716-446655440000/index.umd.js';
+const OF_GC_LICENSE = 'demo-550e8400-e29b-41d4-a716-446655440000';
+const OF_GC_TF = { '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', '1d': '1D' };
+const OF_GC_EXCLUDE = ['ACC', 'CHAIKINMFI', 'CHAIKINVOLATILITY', 'COPPOCK', 'EOM', 'FORCEINDEX', 'KLINGER', 'KST',
+  'MFI', 'ONBALANCEVOLUME', 'ROC', 'SMA', 'TWIGGSMONEYFLOW', 'VOLUMEUNDERLAY', 'VWAP', 'VWMA', 'WMFI', 'OI',
+  'SANBAND', 'TRADEVOLUMEINDEX', 'VOLUMEOSCILLATOR', 'VOLUMEROC'];
+const OF_GC = {
+  key: '', loading: false, ready: false, error: '',
+  chart: null, wrapper: null, subs: {}, scriptP: null, timer: null
+};
+
+function ofGcOverlay(text, isErr) {
+  const ov = $('ofGcLoad');
+  if (!ov) return;
+  if (!text) { ov.hidden = true; ov.textContent = ''; return; }
+  ov.hidden = false;
+  ov.className = 'ofgc-load' + (isErr ? ' err' : '');
+  ov.textContent = text;
+}
+
+function ofGcDestroy() {
+  OF_GC.subs = {};
+  clearTimeout(OF_GC.timer);
+  const chart = OF_GC.chart, wrap = OF_GC.wrapper;
+  OF_GC.chart = null; OF_GC.wrapper = null; OF_GC.ready = false;
+  try { if (chart && typeof chart.destroy === 'function') chart.destroy(); } catch (e) { /* ignore */ }
+  try { if (wrap && wrap !== chart && typeof wrap.destroy === 'function') wrap.destroy(); } catch (e) { /* ignore */ }
+  const box = $('ofGcChart');
+  if (box) {
+    try {
+      if (window.GoChartingSDK && window.GoChartingSDK.ReactDOM && typeof window.GoChartingSDK.ReactDOM.unmountComponentAtNode === 'function')
+        window.GoChartingSDK.ReactDOM.unmountComponentAtNode(box);
+    } catch (e) { /* ignore */ }
+    box.innerHTML = '';
+  }
+}
+
+function ofGcFail(msg) {
+  clearTimeout(OF_GC.timer);
+  OF_GC.loading = false; OF_GC.ready = false;
+  OF_GC.error = msg || 'GoCharting error';
+  const box = $('ofGcChart');
+  if (box) { try { box.innerHTML = ''; } catch (e) { /* ignore */ } }
+  ofGcOverlay('\u26a0 ' + OF_GC.error + ' \u2014 Simple ya Full view use karo (ya GoCharting / \ud83d\udd04 Analyze dobara dabao).', true);
+  ofRenderLegend();
+}
+
+function ofGcLoadSdk() {
+  if (window.GoChartingSDK && typeof window.GoChartingSDK.createChart === 'function') return Promise.resolve();
+  if (OF_GC.scriptP) return OF_GC.scriptP;
+  OF_GC.scriptP = new Promise((resolve, reject) => {
+    try { window.passiveeventlisteners = false; } catch (e) { /* ignore */ }
+    const s = document.createElement('script');
+    s.src = OF_GC_SDK; s.async = true;
+    s.setAttribute('data-gc-sdk', '1');
+    s.onload = () => {
+      if (window.GoChartingSDK && typeof window.GoChartingSDK.createChart === 'function') resolve();
+      else reject(new Error('GoCharting SDK load hua par createChart nahi mila'));
+    };
+    s.onerror = () => reject(new Error('GoCharting SDK load nahi hua (internet ya CDN block check karo)'));
+    document.head.appendChild(s);
+  }).catch(e => { OF_GC.scriptP = null; throw e; });
+  return OF_GC.scriptP;
+}
+
+/* Symbol info jo SDK ko resolveSymbol me milta hai (hamara hi current symbol) */
+function ofGcSymbolInfo() {
+  const sym = OF.sym || state.cur || 'SYMBOL';
+  const src = OF.src || state.curSrc || 'delta';
+  const india = src === 'in' || src === 'angel';
+  const exchange = src === 'delta' ? 'DELTA' : src === 'fx' ? 'FX' : 'NSE';
+  const session = india ? '0915-1530' : '24x7';
+  const zone = india ? 'Asia/Kolkata' : 'Etc/UTC';
+  const segment = india ? 'EQUITY' : src === 'fx' ? 'FOREX' : 'FUTURE';
+  const full = exchange + ':' + segment + ':' + String(sym).replace(/\s+/g, '_');
+  return {
+    symbol: sym, ticker: sym, name: sym, full_name: full,
+    description: sym + ' \u00b7 ' + (OF.tf || state.tf) + ' \u00b7 ' + srcLabel(src),
+    exchange, segment, type: src === 'fx' ? 'forex' : india ? 'stock' : 'crypto',
+    session, session_label: session, timezone: zone,
+    has_intraday: true, has_daily: true, has_weekly_and_monthly: false,
+    intraday_multipliers: ['5', '15', '30', '60', '240'],
+    supported_resolutions: ['5', '15', '30', '60', '240', '1D'],
+    volume_precision: 2, data_status: 'streaming',
+    tick_size: 0.01, max_tick_precision: 4, quote_currency: india ? 'INR' : 'USD',
+    exchange_info: {
+      name: exchange.toLowerCase(), code: exchange, country_cd: india ? 'IN' : 'US', zone,
+      has_unique_trade_id: true, holidays: null,
+      hours: Array.from({ length: 7 }, () => ({ open: true })),
+      contains_ambiguous_symbols: false,
+      valid_intervals: ['5m', '15m', '30m', '1h', '4h', '1D']
+    }
+  };
+}
+
+/* SDK resolution (string ya object) -> hamara TF ('5m'..'1d'); unknown par null */
+function ofGcTfFromResolution(res) {
+  if (res && typeof res === 'object') {
+    const a = res.scale, b = res.units;
+    const num = typeof a === 'number' ? a : (typeof b === 'number' ? b : NaN);
+    const unit = String(typeof a === 'string' ? a : (typeof b === 'string' ? b : '')).toLowerCase();
+    if (unit.indexOf('min') === 0) return num === 5 ? '5m' : num === 15 ? '15m' : num === 30 ? '30m' : (num === 60 ? '1h' : null);
+    if (unit.indexOf('hour') === 0) return num === 1 ? '1h' : num === 4 ? '4h' : null;
+    if (unit.indexOf('day') === 0) return num === 1 ? '1d' : null;
+    return null;
+  }
+  const s = String(res == null ? '' : res).trim().toLowerCase();
+  const map = { '5': '5m', '5m': '5m', '15': '15m', '15m': '15m', '30': '30m', '30m': '30m', '60': '1h', '1h': '1h', '240': '4h', '4h': '4h', '1d': '1d', 'd': '1d' };
+  return map[s] || null;
+}
+
+/* hamare candles ([ms, o, h, l, c, v]) -> SDK ka UDF response (time seconds me) */
+function ofGcBarsResult(k, firstDataRequest, from, to) {
+  const toSec = v => {
+    if (v == null) return null;
+    let ms;
+    if (v instanceof Date) ms = v.getTime();
+    else if (typeof v === 'number') ms = v > 1e12 ? v : v * 1000;
+    else { const n = Date.parse(v); ms = Number.isFinite(n) ? n : NaN; }
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+  };
+  const a = firstDataRequest ? null : toSec(from), b = firstDataRequest ? null : toSec(to);
+  const t = [], o = [], h = [], l = [], c = [], v = [];
+  const seen = new Set();
+  for (const r of k) {
+    const ts = Math.floor((+r[0]) / 1000);
+    if (!Number.isFinite(ts) || seen.has(ts)) continue;
+    if (a != null && ts < a) continue;
+    if (b != null && ts > b) continue;
+    const oo = +r[1], hh = +r[2], ll = +r[3], cc = +r[4], vv = +r[5] || 0;
+    if (![oo, hh, ll, cc].every(Number.isFinite)) continue;
+    seen.add(ts); t.push(ts); o.push(oo); h.push(hh); l.push(ll); c.push(cc); v.push(vv);
+  }
+  if (!t.length) return { s: 'no_data', nextTime: null };
+  return { s: 'ok', t, o, h, l, c, v };
+}
+
+/* GoCharting SDK ko hamara datafeed: current symbol ka OHLCV /api/candles se */
+const ofGcDatafeed = {
+  resolveSymbol(symbolName, onResolve, onError) {
+    try { onResolve(ofGcSymbolInfo()); }
+    catch (e) { try { onError('Symbol resolve fail: ' + ((e && e.message) || e)); } catch (e2) { /* ignore */ } }
+  },
+  searchSymbols(userInput, exchange, symbolType, onResult) {
+    try {
+      const info = ofGcSymbolInfo();
+      const q = String(userInput || '').trim().toLowerCase();
+      const hit = !q || info.symbol.toLowerCase().indexOf(q) >= 0 || info.full_name.toLowerCase().indexOf(q) >= 0 || info.exchange.toLowerCase().indexOf(q) >= 0;
+      onResult({
+        searchInProgress: false,
+        items: hit ? [{ symbol: info.symbol, key: info.full_name, full_name: info.full_name, description: info.description, exchange: info.exchange, segment: info.segment, type: info.type, ticker: info.symbol }] : []
+      });
+    } catch (e) { try { onResult({ searchInProgress: false, items: [] }); } catch (e2) { /* ignore */ } }
+  },
+  async getBars(symbolInfo, resolution, periodParams) {
+    try {
+      const pp = periodParams || {};
+      const tf = ofGcTfFromResolution(resolution);
+      let k = null;
+      if (tf && tf === OF.tf && OF.k && OF.k.length) k = OF.k;
+      else if (tf && OF.sym) k = await klFor(OF.src || state.curSrc, OF.sym, tf, 1000);
+      if (!k || !k.length) return { s: 'no_data', nextTime: null };
+      return ofGcBarsResult(k, !!pp.firstDataRequest, pp.from, pp.to);
+    } catch (e) {
+      return { s: 'error', errmsg: 'Candles fetch nahi hui: ' + ((e && e.message) || e) };
+    }
+  },
+  subscribeBars(symbolInfo, resolution, onRealtimeCallback, subscriberUID) {
+    if (typeof onRealtimeCallback === 'function') OF_GC.subs[subscriberUID] = onRealtimeCallback;
+  },
+  unsubscribeBars(subscriberUID) { delete OF_GC.subs[subscriberUID]; }
+};
+
+/* live price tick -> SDK ko last candle ka update (bar format) */
+function ofGcPushTick() {
+  if (OF.mode !== 'gchart' || !OF_GC.ready || !OF.k || !OF.k.length) return;
+  const r = OF.k[OF.k.length - 1];
+  const bar = { time: Math.floor(r[0] / 1000), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] || 0 };
+  Object.keys(OF_GC.subs).forEach(uid => {
+    try { OF_GC.subs[uid](bar); } catch (e) { /* ignore */ }
+  });
+}
+
+function ofGcCreate(key) {
+  const box = $('ofGcChart');
+  const SDK = window.GoChartingSDK;
+  if (!box || !SDK || typeof SDK.createChart !== 'function') { ofGcFail('GoCharting SDK createChart nahi mila'); return; }
+  ofGcDestroy();
+  ofGcOverlay('GoCharting chart render ho raha hai\u2026');
+  const info = ofGcSymbolInfo();
+  const cfg = {
+    symbol: info.full_name,
+    interval: OF_GC_TF[OF.tf] || '1h',
+    datafeed: ofGcDatafeed,
+    licenseKey: OF_GC_LICENSE,
+    theme: 'dark',
+    debugLog: false,
+    exclude: { indicators: OF_GC_EXCLUDE },
+    appCallback: () => {},
+    onReady: (chart) => {
+      clearTimeout(OF_GC.timer);
+      if (OF_GC.key !== key || OF.mode !== 'gchart') {
+        try { if (chart && typeof chart.destroy === 'function') chart.destroy(); } catch (e) { /* ignore */ }
+        if (OF_GC.key === key) { OF_GC.loading = false; OF_GC.key = ''; }
+        return;
+      }
+      OF_GC.chart = chart; OF_GC.ready = true; OF_GC.loading = false; OF_GC.error = '';
+      ofGcOverlay('');
+      ofRenderLegend();
+    },
+    onError: (err) => {
+      if (OF_GC.key !== key) return;
+      ofGcFail('GoCharting chart error: ' + (typeof err === 'string' ? err : ((err && err.message) || 'unknown')));
+    }
+  };
+  try {
+    OF_GC.wrapper = SDK.createChart('#ofGcChart', cfg);
+  } catch (e) {
+    ofGcFail('GoCharting init fail: ' + ((e && e.message) || e));
+    return;
+  }
+  OF_GC.timer = setTimeout(() => {
+    if (OF_GC.key === key && !OF_GC.ready && !OF_GC.error) ofGcFail('GoCharting chart ready nahi hua (timeout)');
+  }, 20000);
+}
+
+/* GoCharting mode ka controller: data/symbol/timeframe badle to SDK chart dobara banao */
+function ofGcShow() {
+  if (OF.mode !== 'gchart' || !OF.view) return;
+  const box = $('ofGcChart');
+  if (!box) return;
+  if (!OF.k || !OF.D || !OF.k.length) {
+    if (OF_GC.key) { ofGcDestroy(); OF_GC.key = ''; OF_GC.loading = false; OF_GC.error = ''; ofRenderLegend(); }
+    ofGcOverlay(OF.msg || 'Order flow data load ho raha hai\u2026');
+    return;
+  }
+  const first = OF.k[0], last = OF.k[OF.k.length - 1];
+  const key = [OF.sym, OF.tf, OF.src, OF.k.length, first[0], last[0]].join('|');
+  if (OF_GC.key === key && (OF_GC.ready || OF_GC.loading)) { if (OF_GC.ready) ofGcOverlay(''); return; }
+  OF_GC.key = key;
+  OF_GC.error = '';
+  OF_GC.loading = true;
+  ofGcOverlay('GoCharting chart load ho raha hai\u2026 (SDK pehli baar internet se aata hai)');
+  ofRenderLegend();
+  ofGcLoadSdk().then(() => {
+    if (OF.mode !== 'gchart' || !OF.view || OF_GC.key !== key) {
+      if (OF_GC.key === key) { OF_GC.loading = false; OF_GC.key = ''; }
+      return;
+    }
+    ofGcCreate(key);
+  }).catch(err => {
+    if (OF_GC.key !== key) return;
+    ofGcFail((err && err.message) || 'GoCharting SDK load nahi hua');
+  });
+}
+
 /* ---------- view switch ---------- */
 function showView(view, silent) {
   const of = view === 'orderflow';
@@ -765,8 +1051,10 @@ function bindOrderFlow() {
   const modeBox = $('ofMode');
   if (modeBox) modeBox.addEventListener('click', e => {
     const b = e.target.closest('[data-ofmode]');
-    if (!b || b.dataset.ofmode === OF.mode) return;
-    OF.mode = b.dataset.ofmode === 'full' ? 'full' : 'simple';
+    if (!b) return;
+    const m = ['simple', 'full', 'gchart'].includes(b.dataset.ofmode) ? b.dataset.ofmode : 'simple';
+    if (m === OF.mode && !(m === 'gchart' && OF_GC.error)) return;
+    OF.mode = m;
     store.set('td2_ofmode', OF.mode);
     ofSyncChips(); ofDraw();
   });

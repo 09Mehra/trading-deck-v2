@@ -864,6 +864,13 @@ select.of-sym{width:auto;min-width:140px;padding:5px 8px;font-size:12.5px}
   border:1px solid #142a44;
 }
 .ofchart canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
+.ofchart canvas[hidden]{display:none}
+/* GoCharting SDK chart (Order Flow ka teesra chart mode) */
+.ofgc{position:absolute;inset:0;width:100%;height:100%;background:#060f1d}
+.ofgc[hidden]{display:none}
+.ofgc-load{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:500 12.5px/1.6 var(--mono);color:var(--mut);background:#060f1de6}
+.ofgc-load[hidden]{display:none}
+.ofgc-load.err{color:var(--gold)}
 .of-side{display:flex;flex-direction:column;gap:10px;min-width:0}
 .ofprofile{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .ofprofile>.empty{grid-column:1/-1}

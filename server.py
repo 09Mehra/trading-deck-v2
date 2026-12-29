@@ -400,6 +400,13 @@ def assets(name):
     return send_from_directory(BASE, name)
 
 
+# GoCharting SDK chart apne IBM Plex Mono fonts root se maangta hai (ibm-plex-mono/...);
+# wo files local rakhi hain taaki 404/console error na aaye aur offline bhi chale.
+@app.route('/ibm-plex-mono/<path:name>')
+def gc_fonts(name):
+    return send_from_directory(os.path.join(BASE, 'fonts', 'ibm-plex-mono'), name, max_age=604800)
+
+
 @app.errorhandler(413)
 def too_large(e):
     return jsonify({'error': 'File bahut badi hai (max 8 GB). Chhoti file ya audio-only version try karein.'}), 413

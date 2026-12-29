@@ -16,7 +16,7 @@ Version 1.0 · 29 Dec 2026 · Repo: `09Mehra/trading-deck-v2` (branch `main`, sn
 
 **Tumhara role:** Tum ek senior full-stack developer (Python/Flask + vanilla JS/canvas) aur quant-trading systems engineer ho. Tumhe **Trading Command Deck v2** ka Order Flow module aur poora dashboard is document ke spec ke hisaab se build/extend karna hai.
 
-**Product ek line me:** Ek local, single-user trading dashboard (Flask + vanilla JS, koi build step nahi) jo crypto (Delta Exchange), India (NSE/BSE via Yahoo, optional Angel One) aur Forex/Gold (Yahoo) ke candles par live watchlist, charts, AI signal, 52 strategies + AI Composite ka Strategy Lab, alag **Order Flow** tab (15 order-flow strategies, Simple/Full chart), paper portfolio, risk tools, AI Brain (local SQLite memory), Feature Assistant, news, globe aur AI chat deta hai — **sab kuch Hinglish UI me, educational purpose ke liye, koi order place nahi karta.**
+**Product ek line me:** Ek local, single-user trading dashboard (Flask + vanilla JS, koi build step nahi) jo crypto (Delta Exchange), India (NSE/BSE via Yahoo, optional Angel One) aur Forex/Gold (Yahoo) ke candles par live watchlist, charts, AI signal, 52 strategies + AI Composite ka Strategy Lab, alag **Order Flow** tab (15 order-flow strategies, Simple/Full/GoCharting chart modes), paper portfolio, risk tools, AI Brain (local SQLite memory), Feature Assistant, news, globe aur AI chat deta hai — **sab kuch Hinglish UI me, educational purpose ke liye, koi order place nahi karta.**
 
 **Deliverables (priority order):**
 
@@ -25,13 +25,13 @@ Version 1.0 · 29 Dec 2026 · Repo: `09Mehra/trading-deck-v2` (branch `main`, sn
 | D1 | **Order Flow theory** — course ke saare rules, definitions, examples, classroom clarifications (Section 2) | README / Guide cards / Brain knowledge docs |
 | D2 | **Approximation layer** — OHLCV-only proxies (delta, CVD, absorption, momentum, value area, levels) with exact formulas (Section 3) | `orderflow.js`, `core.js` |
 | D3 | **15 Order Flow strategies** — rows 39–52 (RDB/RDS, IGB/IGS, MR Buy/Sell, OF Momentum Buy/Sell, HWB/HWS, CBB/CBS, WPB/WPS) + row 38 WRC Failure — backtest, live vote, chart markers, logic text, `approx` labels (Section 4) | `core.js`, `orderflow.js` |
-| D4 | **Order Flow tab** — alag view, apna Order Flow chart (Simple default / Full), Read card, 15-row table, strategy detail, Simple/Full + window chips + legend (Section 5.4) | `orderflow.js`, `index.html`, `style.css` |
+| D4 | **Order Flow tab** — alag view, apna Order Flow chart (Simple default / Full canvas + GoCharting SDK mode), Read card, 15-row table, strategy detail, Simple/Full/GoCharting + window chips + legend (Section 5.4) | `orderflow.js`, `index.html`, `style.css`, `server.py`, `fonts/ibm-plex-mono/` |
 | D5 | **Dashboard features** — watchlist, chart, studies, quick ticket, AI signal, MTF, Strategy Lab (53 rows), chart trade plan + Class 11 pullback card, AI Brain, Feature Assistant (29 cards), news, globe, chat, paper portfolio, risk/journal, alerts, funding/OI, depth, transcribe, PDF Playbook tools (Section 5) | `app.js`, `tradeplan.js`, `guide.js`, `brain.js`, `playbook.js`, `portfolio.js`, `desk.js`, `market.js`, `globe.js`, `chat.js`, `scanner.js`, `chart.js`, `server.py`, `brain.py` |
 | D6 | **Docs + acceptance** — README, Hinglish comments, no-secret zip, browser-verified checklist (Sections 6–8) | `README.md`, `guide.js`, `make_zip.py` |
 
 **Non-negotiable rules (inko kabhi mat todo):**
 1. **Honesty pehle:** Dashboard me real per-candle delta/footprint/market-profile feed **nahi** hai — sirf OHLCV candles. Har order-flow output `approx` label ke saath aaye (row names, legend, Read card, SDESC, README, Feature Assistant card). Kabhi mat likho ki "real delta confirmed" hai.
-2. **Existing features mat todo:** 53 Strategy Lab rows (52 numbered + AI Composite), 15 Order Flow rows, 29 Feature Assistant cards, Simple/Full Order Flow chart, Class 11 pullback card — sab preserve rahenge.
+2. **Existing features mat todo:** 53 Strategy Lab rows (52 numbered + AI Composite), 15 Order Flow rows, 29 Feature Assistant cards, Simple/Full Order Flow chart + GoCharting mode, Class 11 pullback card — sab preserve rahenge.
 3. **UI text aur code comments Hinglish-friendly** (Roman Hindi + English, jaise baaki app me hai).
 4. **MR Buy/Sell (41/42) sirf 30m timeframe + India (NSE/BSE) symbols** par chalti hain — crypto/forex/doosre TF par neutral. Ye filter code me hard hai.
 5. **No secrets** git/zip me: `config.json`, `brain.db*`, `.venv*`, `.whisper-models`, `transcribe_jobs/`, backups, zip khud — sab excluded.
@@ -590,7 +590,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 
 - **Backend:** Python 3.10+ (Windows), Flask, requests, pandas, yfinance; optional faster-whisper alag venv me; SQLite (`brain.db`).
 - **Frontend:** vanilla JS (koi framework/bundler nahi), classic `<script>` globals (core.js pehle load hota hai, uske functions global), HTML5 canvas charts (built-in), TradingView widget (crypto/fx), Three.js r128 CDN (globe).
-- **Files (zip snapshot me 26 files):**
+- **Files (zip snapshot me 31 entries: 26 source files + ye doc + `fonts/ibm-plex-mono/` ke 3 woff2 + `OFL.txt`):**
 
 | File | Role |
 |---|---|
@@ -604,7 +604,8 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 | `app.js` | Deck panels: prices (PR), watchlist, chart glue, AI signal, multi-timeframe, sessions, **Strategy Lab** rendering + row click → trade plan, note text |
 | `chart.js` | Built-in canvas candle chart for India symbols (TradingView free widget NSE/BSE nahi dikhata): candles + EMA20/50 + volume + paper position SL/TP/entry lines + crosshair OHLC |
 | `tradeplan.js` | Strategy → Chart trade plan: overlay zones (Entry, SL, T1, T2), side, right price tags, "NOW entry" line, logic card, historical stats (setup count, target/SL hit rate, bars range), **Class 11 pullback card** (`tpPullbackHint` + `pbCard`) |
-| `orderflow.js` | **Order Flow tab module**: `OF` state, metrics/levels/bias, Read card, 15-row table + selected detail, analysis, canvas chart (**Simple/Full**), legend, view switch (`showView`), wiring (`bindOrderFlow`) |
+| `orderflow.js` | **Order Flow tab module**: `OF` state, metrics/levels/bias, Read card, 15-row table + selected detail, analysis, canvas chart (**Simple/Full**), **GoCharting SDK chart mode** (`OF_GC`, `ofGcDatafeed`, `ofGcCreate`, `ofGcShow`, `ofGcPushTick`), legend, view switch (`showView`), wiring (`bindOrderFlow`) |
+| `fonts/ibm-plex-mono/` | GoCharting SDK ke local **IBM Plex Mono** fonts (`IBMPlexMono-400/500/600.woff2`) + `OFL.txt` (SIL Open Font License); `server.py` `/ibm-plex-mono/<name>` route se serve hote hain (SDK root-relative `ibm-plex-mono/...` maangta hai) |
 | `market.js` | Alerts (toast + beep + notification + optional Telegram; `td2_alerts`, `td2_tg`), funding/OI, live order book, news feed + AI summary modal |
 | `scanner.js` | Market scanner: whole watchlist → RSI, EMA trend, 20-bar breakout/breakdown, volume spike, AI score; row click → chart |
 | `portfolio.js` | Paper portfolio: $10,000 virtual, long/short, live P&L, SL/TP auto-close, equity curve, win rate, India INR ⇄ USD conversion; `td2_port` |
@@ -660,10 +661,11 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 **Entry & layout**
 - Header view tabs se `Order Flow` select → deck view hide, `#viewOrderFlow` (ya equivalent) show; `OF.view`; last view `td2_view` me saved.
 - Top bar: symbol select (`#ofSym`, Deck ke symbol list se sync), timeframe chips (`#ofTf`: 5m/15m/30m/1h/4h/1d, deck `state.tf` se sync), **Analyze / ↻** button, meta `#ofMeta` ("N candles · updated HH:MM"), stamp `#ofStamp` ("Updated HH:MM"), message `#ofMsg`.
-- Chart card: title `#ofChartLbl` ("SYMBOL · TF · Source"), **mode chips** `#ofMode`: `Simple` (default) | `Full` (persist `td2_ofmode`); **overlay chips** `#ofOpts` (sirf Full me visible; persist `td2_ofopts`): `EMA`, `Levels`, `Δ proxy`, `CVD`, `Signals`, `Absorption`; **window chips** `#ofWins`: `80` / `140` (default) / `220` (persist `td2_ofwin`); legend `#ofLegend` (mode ke hisaab se `ofRenderLegend`).
+- Chart card: title `#ofChartLbl` ("SYMBOL · TF · Source"), **mode chips** `#ofMode`: `Simple` (default) | `Full` | `GoCharting` (persist `td2_ofmode` = `simple` / `full` / `gchart`); **overlay chips** `#ofOpts` (sirf Full me visible; persist `td2_ofopts`): `EMA`, `Levels`, `Δ proxy`, `CVD`, `Signals`, `Absorption`; **window chips** `#ofWins`: `80` / `140` (default) / `220` (persist `td2_ofwin`; GoCharting me hidden kyunki SDK khud zoom/pan karta hai); legend `#ofLegend` (mode ke hisaab se `ofRenderLegend`). Chart container `#ofChart` me canvas `#ofCanvas` + GoCharting mount `#ofGcChart` + loading/error overlay `#ofGcLoad`.
 - Defaults (`OF_OPTS_DEF`): `{ ema:true, levels:true, delta:true, cvd:true, signals:true, absorb:true }` (Full). **Simple (`OF_SIMPLE_OPTS`)**: `{ ema:false, levels:true, delta:true, cvd:false, signals:true, absorb:false }`.
 - **Simple legend:** levels (30m India par "Value Area (VAH/POC/VAL) + PDH/PDL", warna "20-bar Support / Resistance"); "▲ BUY ▼ SELL ● exit — <selected strategy>"; "▮/▮ Δ proxy (approx, niche)"; "Simple view — Full view me EMA, CVD, volume, absorption bhi".
 - **Full legend:** EMA20 / EMA50; ◆ Absorption (wick proxy); ▲ BUY entry ▼ SELL entry ● exit (selected strategy); VA High/Low, POC, PDH/PDL; Δ proxy bars / CVD proxy line (approx).
+- **GoCharting legend:** "📈 GoCharting SDK chart — candles dashboard data se"; "Toolbar: indicators · drawings · chart type"; "Strategy markers + Δ proxy ke liye Simple / Full"; "Demo SDK key · internet chahiye · <status: load ho raha hai… / ready / ⚠ error>".
 
 **Read card (`#ofProfile` — "Order Flow Read")** — 5 stat tiles:
 1. **OF Bias (approx)** — label + `bull vs bear signals · votes (buy rows)B/(sell rows)S` (calculation Section 3.5).
@@ -687,6 +689,19 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 - **Full mode:** upar ke saare overlays (EMA20/50 lines, levels, delta bars, CVD line, signals + shading, absorption markers ◆, volume bars) + hover.
 - Legend mode ke hisaab se auto-update; chart resize par redraw; empty/loading/error state `#ofMsg`.
 
+**GoCharting SDK chart (`gchart` mode — teesra chart mode)**
+- **Kyun SDK (iframe nahi):** `https://gocharting.com/terminal?ticker=...` `X-Frame-Options: DENY` deta hai, isliye iframe me embed nahi ho sakta. Official **GoCharting SDK** (UMD bundle) use hota hai: `https://gocharting.com/sdk/library/demo-550e8400-e29b-41d4-a716-446655440000/index.umd.js` (~4 MB, pehli baar internet se) → `window.GoChartingSDK.createChart('#ofGcChart', cfg)`.
+- **Config:** `{ symbol: info.full_name, interval: OF_GC_TF[OF.tf], datafeed: ofGcDatafeed, licenseKey: OF_GC_LICENSE ('demo-550e8400-e29b-41d4-a716-446655440000'), theme: 'dark', debugLog: false, exclude: { indicators: OF_GC_EXCLUDE (22 unavailable indicators) }, appCallback, onReady(chart), onError(err) }`; `window.passiveeventlisteners = false` script inject se pehle. Demo key sirf evaluation ke liye — production me apna license + `OF_GC_LICENSE`/`OF_GC_SDK` badlo.
+- **Lazy load:** SDK script sirf jab pehli baar GoCharting chip dabao; `ofGcLoadSdk()` promise cache karta hai (fail par reset taaki retry ho sake). `onReady(chart)` par overlay hatao + status `ready`; `onError` / createChart throw / **20s watchdog timeout** par `ofGcFail(msg)` → overlay `⚠ <err> — Simple ya Full view use karo (ya GoCharting / 🔄 Analyze dobara dabao).` + legend me `⚠ error`; Simple/Full hamesha kaam karte hain.
+- **Candles = dashboard data:** `ofGcDatafeed` — `resolveSymbol(name, onResolve, onError)` → `ofGcSymbolInfo()`; `searchSymbols(input, exchange, type, cb)` → `{searchInProgress:false, items:[{symbol,key,full_name,description,exchange,segment,type,ticker}]}` (sirf current symbol hit); `async getBars(symbolInfo, resolution, periodParams)` → UDF `{s:'ok', t, o, h, l, c, v}` (timestamps **seconds** me) ya `{s:'no_data', nextTime:null}` / `{s:'error', errmsg}`; `subscribeBars(symbolInfo, resolution, cb, uid)` → `OF_GC.subs[uid] = cb`; `unsubscribeBars(uid)` → delete.
+- **Symbol info:** `exchange` = `DELTA` (delta) / `FX` (fx) / `NSE` (in/angel); **`segment`** = `FUTURE` (delta) / `FOREX` (fx) / `EQUITY` (India); `full_name = exchange:segment:SYMBOL` (spaces → `_`); session `0915-1530` + `Asia/Kolkata` India par warna `24x7` + `Etc/UTC`; `intraday_multipliers: ['5','15','30','60','240']`; `supported_resolutions: ['5','15','30','60','240','1D']`; `exchange_info.valid_intervals: ['5m','15m','30m','1h','4h','1D']`; `tick_size 0.01`, `max_tick_precision 4`, `quote_currency` INR/USD. `segment` missing ho to SDK warning deta hai — isliye zaroori hai.
+- **Resolution map (`ofGcTfFromResolution`):** object `{scale, units}` ya string — `5m/15m/30m/1h/4h/1D`; TF string map `OF_GC_TF = {'5m':'5m','15m':'15m','30m':'30m','1h':'1h','4h':'4h','1d':'1D'}`. Unknown resolution → `no_data`.
+- **Data source:** `getBars` me agar `tf === OF.tf` aur `OF.k` mojood hai to wahi `OF.k`; warna `klFor(src, sym, tf, 1000)`; `ofGcBarsResult(k, firstDataRequest, from, to)` ms→sec, duplicate timestamps hata kar, `from/to` filter (firstDataRequest par saare candles), non-finite OHLC skip. `getBars` error par `{s:'error', errmsg}`.
+- **Recreate key:** `sym|tf|src|OF.k.length|first[0]|last[0]` (`OF_GC.key`); data/symbol/TF badla → `ofGcDestroy()` + naya chart; same key + ready → kuch mat karo. `ofGcDestroy` subs clear, timer clear, `chart.destroy()`, SDK React root `unmountComponentAtNode(#ofGcChart)`, `innerHTML=''`.
+- **Live tick:** `ofTick()` me gchart mode par `ofGcPushTick()` → har subscriber ko bar `{time: sec, open, high, low, close, volume}` (OF.k ka last candle jo live price se update hua).
+- **UI sync:** `ofDraw()` gchart branch me `#ofCanvas` + `#ofOhlc` hide, `#ofGcChart` show, `ofGcShow()`; Simple/Full me `#ofGcChart` + `#ofGcLoad` hide, canvas show. `ofSyncChips()`: `#ofOpts` sirf Full me, `#ofWins` gchart me hidden. Mode `td2_ofmode` me persist (`simple`/`full`/`gchart`); error state me GoCharting chip ya Analyze dobara dabane par retry.
+- **Fonts (no 404):** SDK global CSS `IBM Plex Mono` 400/500/600 ke liye root-relative `ibm-plex-mono/IBMPlexMono-{400,500,600}.woff2` maangta hai (Chromium woff2 use karta hai; ttf fallback optional). Isliye `fonts/ibm-plex-mono/IBMPlexMono-{400,500,600}.woff2` (jsDelivr `@fontsource/ibm-plex-mono@5` se) + `OFL.txt` repo me hain aur `server.py` ka `GET /ibm-plex-mono/<path:name>` route `fonts/ibm-plex-mono/` se `send_from_directory` karta hai. Bina iske console me 6 font 404 aate hain.
+
 **Analysis flow (`ofAnalyze`)**
 - Symbol/TF/state change par queue-safe fetch: `klFor` se candles → `OF.k`, `OF.D`; `ofMetrics(D)`; `ofLevels(D)`; har `OF_STRATS` ke liye `run(name, D)` → signal vector + `bt` stats → row `{name, now, ret, win, n, dd}`; `OF.sgn[name] = signals`; bias; selected strategy default (pehla row ya pichhla selected agar valid ho); render profile/table/detail/chart/legend; `OF.at = Date.now()`.
 
@@ -696,7 +711,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 
 ### 5.5 Backend / API spec (`server.py`)
 
-- **Static:** `GET /` → `index.html`; `GET /<any(ASSETS)>` → allowed asset files (ASSETS tuple: `style.css`, `core.js`, `app.js`, `desk.js`, `market.js`, `scanner.js`, `portfolio.js`, `playbook.js`, `globe.js`, `chat.js`, `guide.js`, `tradeplan.js`, `orderflow.js`, `brain.js`, `chart.js`, `boot.js` + `transcribe.html` alag page). Naya JS file banao to `ASSETS` me add karo (server restart zaroori).
+- **Static:** `GET /` → `index.html`; `GET /<any(ASSETS)>` → allowed asset files (ASSETS tuple: `style.css`, `core.js`, `app.js`, `desk.js`, `market.js`, `scanner.js`, `portfolio.js`, `playbook.js`, `globe.js`, `chat.js`, `guide.js`, `tradeplan.js`, `orderflow.js`, `brain.js`, `chart.js`, `boot.js` + `transcribe.html` alag page). Naya JS file banao to `ASSETS` me add karo (server restart zaroori). **Fonts:** `GET /ibm-plex-mono/<path:name>` → `send_from_directory(BASE/fonts/ibm-plex-mono, name, max_age=604800)` (GoCharting SDK ke local IBM Plex Mono fonts; `fonts/` zip me include hota hai).
 - **Data sources:**
   - **Delta Exchange** (`https://api.india.delta.exchange`): crypto candles (5m/15m/30m/1h/4h/1d), prices, funding/OI, order book/depth.
   - **Yahoo Finance:** India NSE/BSE symbols (`^NSEI`, `^NSEBANK`, `^BSESN`, `RELIANCE.NS`, `TCS.NS`, `HDFCBANK.NS`, `INFY.NS`, `ICICIBANK.NS`, `SBIN.NS`, `ITC.NS`; quotes ~15 min delayed), FX/Gold (`EURUSD=X`, `GBPUSD=X`, `USDJPY=X`, `AUDUSD=X`, `USDINR=X`, `GC=F`).
@@ -708,6 +723,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 |---|---|
 | `GET /` | Dashboard HTML |
 | `GET /<asset>` | Static assets (ASSETS whitelist) |
+| `GET /ibm-plex-mono/<name>` | GoCharting SDK ke local IBM Plex Mono fonts (`fonts/ibm-plex-mono/`) |
 | `GET /transcribe` | Video → Text page |
 | `GET /api/transcribe/info` | Whisper/model/venv status |
 | `POST /api/transcribe` | Upload video/audio, job start |
@@ -753,7 +769,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 |---|---|
 | `td2_state` | Selected symbol/source, TF, studies? (deck `state`) |
 | `td2_view` | Last view: `deck` / `orderflow` |
-| `td2_ofmode` | Order Flow chart mode: `simple` (default) / `full` |
+| `td2_ofmode` | Order Flow chart mode: `simple` (default) / `full` / `gchart` (GoCharting SDK) |
 | `td2_ofopts` | Full-mode overlay toggles `{ema, levels, delta, cvd, signals, absorb}` |
 | `td2_ofwin` | Order Flow chart window: 80 / 140 / 220 |
 | `td2_studies` | Chart studies on/off |
@@ -789,20 +805,22 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 - [ ] `OF_STRATS` me **15 rows** exact order me (39, 40, 43, 44, 41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 38).
 - [ ] `SDESC` me har row (53 + AI) ka Hinglish logic hai; 39–52 me `⚠ APPROX` line hai; 41/42 me "sirf 30m + India" line hai.
 - [ ] `mrAllowed(D)` sirf `tf === '30m' && src ∈ {in, angel}` par true.
-- [ ] `OF_SIMPLE_OPTS = { ema:false, levels:true, delta:true, cvd:false, signals:true, absorb:false }`; `OF_OPTS_DEF` me saare true; `OF.mode` default `simple`, `win` default 140 (allowed 80/140/220).
+- [ ] `OF_SIMPLE_OPTS = { ema:false, levels:true, delta:true, cvd:false, signals:true, absorb:false }`; `OF_OPTS_DEF` me saare true; `OF.mode` default `simple`, allowed `simple`/`full`/`gchart`, `win` default 140 (allowed 80/140/220).
+- [ ] **GoCharting mode static:** `OF_GC_SDK` + `OF_GC_LICENSE` (demo key), `OF_GC_TF` map, `ofGcSymbolInfo()` me `segment` + `full_name = exchange:segment:SYMBOL`, `ofGcDatafeed` me `resolveSymbol`/`searchSymbols`/`getBars`/`subscribeBars`/`unsubscribeBars`, `ofGcCreate` me 20s watchdog + `onError` fallback, `ofGcPushTick`, `#ofMode [data-ofmode="gchart"]`, `#ofGcChart`, `#ofGcLoad`; `fonts/ibm-plex-mono/IBMPlexMono-{400,500,600}.woff2` + `OFL.txt` mojood; `server.py` me `/ibm-plex-mono/<path:name>` route aur wo URLs 200 (font/woff2) dete hain.
 - [ ] Guide me **29 cards** (ids Section 5.3); "Order Flow Tab" aur "Order Flow approx strategies" dono cards mojood.
 - [ ] `tradeplan.js` me `tpPullbackHint` regex `/Ignition|OF Momentum|R-Delta|High Wave/`; card heading "Class 11 · Wide candle pullback entry (50% / 75%)".
-- [ ] Koi secret/DB/venv/zip git ya zip me nahi; `make_zip.py` run → **Zip test: PASSED** aur entries expected (is doc ke saath 27, warna 26).
+- [ ] Koi secret/DB/venv/zip git ya zip me nahi; `make_zip.py` run → **Zip test: PASSED** aur entries expected (31: 26 source + ye doc + 3 woff2 + OFL.txt).
 - [ ] Server restart ke baad `/api/status` 200 deta hai; naya JS `server.py` ke `ASSETS` me add hua ho to server restart hua ho.
 
 ### 6.2 Live browser verification (Chrome/Edge, `http://127.0.0.1:5000`)
 
-- [ ] **Console:** page load + Order Flow tab + Strategy Lab + row click par `console.error` **zero**.
+- [ ] **Console:** page load + Order Flow tab (Simple, Full, GoCharting) + Strategy Lab + row click par `console.error` **zero**; GoCharting mode me font 404 ya `resolveSymbol ... segment` warning bhi na aaye.
 - [ ] **Deck view:** watchlist/ticker prices dikhte hain; chart load hota hai; AI signal + 🧠 Brain line dikhti hai; MTF cells; market scanner chal jata hai.
 - [ ] **Strategy Lab:** heading "52 strategies + AI composite"; 53 rows; koi bhi row click → chart par trade plan (Entry/SL/T1/T2 zones, side, logic card, stats) dikhta hai.
 - [ ] **Class 11 pullback card:** kisi wide-setup row par (jaise HWB/IGB/OF Momentum, jahan last setup candle range ≥ 1.3×ATR ho) trade plan me plan card aur logic card ke beech **pbCard** — 50% entry, 75% (aggressive) entry, SL, risk points/%, chase-risk reduction % — heading me "Class 11". Card tabhi na aaye jab setup wide na ho (correct behaviour).
 - [ ] **Order Flow tab (Simple default):** view switch kaam karta hai (`td2_view` persist); legend me "Simple view", levels label, "▲ BUY ▼ SELL ● exit — <strategy>", "Δ proxy (approx, niche)"; overlay chips (`#ofOpts`) hidden; chart par candles + levels (30m India: VAH/POC/VAL/PDH/PDL/Day Open; warna 20-bar S/R) + selected strategy ke markers/shading + neeche Δ histogram; hover par O/H/L/C + Δ + Signal.
 - [ ] **Order Flow tab (Full):** `Full` chip → EMA20/50, levels, Δ bars, CVD line, signals, absorption ◆, volume overlays; overlay chips visible aur toggle karne par chart turant update; window chips 80/140/220 kaam; mode/opts/win reload ke baad persist.
+- [ ] **Order Flow tab (GoCharting):** `GoCharting` chip → `#ofCanvas` + `#ofOpts` + `#ofWins` hidden, `#ofGcChart` visible; SDK load hoke dark chart render ho (`OF_GC.ready === true`, overlay hidden, `OF_GC.subs` me 1 subscriber, legend last line `ready`); live tick par last candle update ho; Simple ↔ Full ↔ GoCharting round-trip aur reload ke baad `td2_ofmode = gchart` persist + chart dobara render; TF/symbol change (jaise 30m → 1h, BTCUSD → NIFTY 50) par key badle aur chart recreate ho; India symbol par timezone `Asia/Kolkata` + session `0915-1530` dikhe; SDK fail/offline par error overlay + legend `⚠` aaye aur Simple/Full chalte rahein, phir GoCharting/Analyze dabane par retry ho jaye; screenshots Simple/Full/GoCharting (BTCUSD + NIFTY).
 - [ ] **15 rows table:** exact order, columns (Strategy, Setup badge, Abhi, Return, Win%, Trades, Max DD); row click → selection highlight + detail card (vote, stats, last signal, warnings, logic, chart marker help) + chart par us strategy ke markers.
 - [ ] **Read card:** 5 tiles — OF Bias (approx), Delta proxy (last candle) with "CLV × volume (approx)" ya "CLV proxy", CVD proxy (20-bar change), Last candle tag + CLV, Structure / Value Area (Balance day / Imbalance day / Previous day VA / 20-bar S/R).
 - [ ] **MR filter test:** BTCUSD (ya koi crypto/FX) + 30m ya 1h par MR Buy/Sell rows neutral + warning "sirf 30m + India..."; NIFTY 50 / BANK NIFTY + 30m par VA levels + Balance/Imbalance text + MR rows active ho sakti hain.
@@ -814,15 +832,15 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 - [ ] **Video → Text:** `/transcribe` page load; status/info API; (optional) chhota audio test.
 - [ ] **Paper portfolio / Risk / Journal / Alerts / Funding / Order book / Globe / PDF Playbook tools:** smoke test — sab render hote hain, zero console error.
 - [ ] **Disclaimer** footer/README me visible.
-- [ ] **Screenshots:** Order Flow Simple, Order Flow Full, Strategy Lab rows, pbCard — verification ke liye save karo (release note me reference).
+- [ ] **Screenshots:** Order Flow Simple, Order Flow Full, Order Flow GoCharting (BTCUSD + NIFTY), Strategy Lab rows, pbCard — verification ke liye save karo (release note me reference).
 
 ### 6.3 Regression guard (ye kabhi na toote)
 
-- 53 Strategy Lab rows, 15 Order Flow rows, 29 Guide cards, Simple/Full Order Flow chart + legend, Class 11 pullback card, MR India-30m filter, `approx` labels, README sections, `.gitignore` exclusions, zip contents, existing PDF Playbook tools, AI Brain docs.
+- 53 Strategy Lab rows, 15 Order Flow rows, 29 Guide cards, Simple/Full/GoCharting Order Flow chart modes + legend, Class 11 pullback card, MR India-30m filter, `approx` labels, README sections, `.gitignore` exclusions, zip contents, existing PDF Playbook tools, AI Brain docs.
 
 ### 6.4 Release checks (agar commit/push karna ho)
 
-- [ ] `py make_zip.py` → PASSED, entries list check (27 with this doc).
+- [ ] `py make_zip.py` → PASSED, entries list check (31: 26 source + ye doc + 3 woff2 + OFL.txt).
 - [ ] Zip me `config.json`, `brain.db*`, `.venv*`, `.whisper-models`, `transcribe_jobs/`, backups, secrets **nahi**.
 - [ ] `git status --short` me sirf intended files; commit message clear (`feat:` / `docs:`); `$env:GIT_TERMINAL_PROMPT='0'`; `git push origin main`; tree clean; remote ke saath in sync.
 - [ ] Server zinda ho (static edits = reload; `server.py` `ASSETS` change = restart).
@@ -855,6 +873,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 - **RDP alias:** transcript me "RDP" naam aata hai — UI/notes me alias samjha sakte hain, par row names standard (RDB/RDS) hi rahen.
 - **Notification/auto-refresh:** Order Flow tab ka auto-refresh interval configurable.
 - **Automated tests:** Node `vm` me `core.js` load karke signal vectors/backtest stats snapshot tests; Python me Flask test client se API contract tests.
+- **GoCharting production license:** abhi demo key hardcoded hai (`OF_GC_LICENSE`/`OF_GC_SDK`); production/public build me apna GoCharting SDK license key config (`config.json` → server-injected ya `/api/status`) se lo, aur real-time GoCharting feed adapter (jo abhi hamare OHLCV candles se banta hai) par kaam karo.
 
 ---
 
@@ -862,7 +881,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 
 ### 8.1 Zip se chalana (naya user / developer)
 
-1. `trading-deck-v2.zip` unzip karo (26/27 files — koi venv/DB/secret nahi).
+1. `trading-deck-v2.zip` unzip karo (31 entries — 26 source + master prompt doc + `fonts/ibm-plex-mono/` ke 3 woff2 + `OFL.txt`; koi venv/DB/secret nahi).
 2. Folder me **`config.json` banao** (repo me nahi hota). Minimal example:
    ```json
    {
@@ -889,7 +908,7 @@ Lab me 53 rows hain; order-flow ke alawa 36 classic + AI Composite existing hain
 ### 8.3 Zip builder (`make_zip.py`) rules
 
 - `always_include`: `index.html, style.css, app.js, boot.js, core.js, chart.js, chat.js, desk.js, globe.js, market.js, playbook.js, portfolio.js, scanner.js, tradeplan.js, orderflow.js, guide.js, brain.js, server.py, brain.py, run.bat, README.md, requirements.txt, requirements-transcribe.txt`.
-- Root me jo bhi naya non-excluded file ho (jaise ye `ORDER_FLOW_MASTER_PROMPT.md`) walk me automatically zip me chala jata hai — zip rebuild ke baad entries list aur `Zip test: PASSED` check karo.
+- Root me jo bhi naya non-excluded file ho (jaise ye `ORDER_FLOW_MASTER_PROMPT.md` ya `fonts/ibm-plex-mono/` ke fonts) walk me automatically zip me chala jata hai — zip rebuild ke baad entries list aur `Zip test: PASSED` check karo (abhi 31 entries).
 - **Excluded:** `.venv*`, `.whisper-models`, `transcribe_jobs*`, `brain.db*`, `config.json`, `core.js.bak`, `core_original_backup.js`, `trading-deck-v2.zip`, `__pycache__`, `build_zip.py`, `make_zip.py`, nested `trading-deck-v2/` copy.
 - Release zip `trading-deck-v2.zip` repo me tracked hai — code/doc change ke baad **zip rebuild karke hi commit karo**.
 
@@ -980,7 +999,7 @@ git status --short   # clean hona chahiye
 ## APPENDIX C — Ek nazar me dashboard
 
 - **Views:** `Deck` | `🌊 Order Flow` (+ `/transcribe` page).
-- **Counts:** 53 Strategy Lab rows (52 + AI Composite) · 15 Order Flow rows · 29 Feature Assistant cards · 15 Order Flow chart overlays/options (EMA, Levels, Δ, CVD, Signals, Absorption) · windows 80/140/220 · Simple vs Full.
+- **Counts:** 53 Strategy Lab rows (52 + AI Composite) · 15 Order Flow rows · 29 Feature Assistant cards · 15 Order Flow chart overlays/options (EMA, Levels, Δ, CVD, Signals, Absorption) · windows 80/140/220 · chart modes Simple / Full / GoCharting SDK (demo key + internet, local IBM Plex Mono fonts) · zip entries 31.
 - **Order Flow rows order:** 39, 40, 43, 44, 41, 42, 45, 46, 47, 48, 49, 50, 51, 52, 38.
 - **Core approx formulas:** Δ = CLV × volume; CVD = cumulative Δ; absorption = wick ≥ 25% + body ≥ 12%; momentum = close top/bottom 25% + body ≥ 50% + wick ≤ 15% + vol ≥ 1.5×avg (ya range ≥ 1.25×ATR); VA = 24 bins, 70% weight, POC = max bin; S/R = 20-bar (n−21…n−2).
 - **Filters:** MR = 30m + India only; NRC/WRC = trading TF only; sab kuch approx + backtest disclaimer.

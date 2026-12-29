@@ -55,7 +55,7 @@ for dirpath, dirnames, filenames in os.walk(root):
     dirnames[:] = [d for d in dirnames if d not in ('.venv', '.venv-transcribe', '.whisper-models', '__pycache__')]
     for fname in filenames:
         fpath = os.path.join(dirpath, fname)
-        relpath = os.path.relpath(fpath, root)
+        relpath = os.path.relpath(fpath, root).replace('\\', '/')
         skip = False
         # Exclude nested trading-deck-v2/ directory copies
         if relpath.startswith('trading-deck-v2/') or relpath.startswith('trading-deck-v2\\'):
@@ -79,7 +79,7 @@ for f in always_include:
         for dirpath, dirnames, filenames in os.walk(root):
             if f in filenames:
                 fpath = os.path.join(dirpath, f)
-                relpath = os.path.relpath(fpath, root)
+                relpath = os.path.relpath(fpath, root).replace('\\', '/')
                 if not any(fnmatch.fnmatch(relpath, pat) for pat in exclude_patterns):
                     entries.add(relpath)
                 break
@@ -93,7 +93,7 @@ if sorted_entries:
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
         for entry in sorted_entries:
             full_path = os.path.join(root, entry)
-            zf.write(full_path, entry)
+            zf.write(full_path, entry.replace('\\', '/'))
     print('Zip created: ' + zip_path)
     
     # Test the zip
