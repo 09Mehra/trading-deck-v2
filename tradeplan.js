@@ -26,6 +26,13 @@ function tpDate(ms, withTime) {
     return dt + ' ' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
   } catch (e) { return ''; }
 }
+function tpTimeShort(ms) {
+  const d = new Date(ms);
+  if (!Number.isFinite(d.getTime())) return '';
+  try {
+    return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
+  } catch (e) { return ''; }
+}
 function tpLevel(sym, p) { return fmtCurPrice(sym, p); }
 function tpAxis(v) {
   if (typeof tdcFmtAxis === 'function') return tdcFmtAxis(v);
@@ -147,13 +154,22 @@ function showTradePlan(name) {
   const box = $('tradePlan');
   if (!box) return false;
   box.hidden = false;
+  document.body.classList.add('tp-open');   /* mobile par chart ko bada karta hai */
   tpRender();
-  const panel = $('chartPanel');
-  if (panel && typeof panel.scrollIntoView === 'function') panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  /* Sticky header ke neeche overlay ka top dikhe — panel ke center par scroll
+     karne se mobile par trade plan ka header/close button chhup jata tha. */
+  const wrap = box.parentElement;
+  const hdr = document.querySelector('header');
+  const off = (hdr ? Math.round(hdr.getBoundingClientRect().height) : 0) + 8;
+  if (wrap) {
+    const top = Math.max(0, wrap.getBoundingClientRect().top + window.scrollY - off);
+    try { window.scrollTo({ top, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, top); }
+  }
   return true;
 }
 function tpHide() {
   tpState = null;
+  document.body.classList.remove('tp-open');
   const box = $('tradePlan');
   if (box) box.hidden = true;
   const out = $('labOut');
@@ -276,8 +292,8 @@ function tpRenderInfo() {
   const chips = (stats.setups || []).slice(-7).reverse().map(s => {
     const longS = s.dir > 0;
     let cls = '', lbl = '';
-    if (s.outcome === 'tp2') { cls = 'tp'; lbl = 'T2 +3R'; }
-    else if (s.outcome === 'tp1') { cls = 'tp'; lbl = 'T1 +1.5R'; }
+    if (s.outcome === 'tp2') { cls = 'win'; lbl = 'T2 +3R'; }
+    else if (s.outcome === 'tp1') { cls = 'win'; lbl = 'T1 +1.5R'; }
     else if (s.outcome === 'sl') { cls = 'sl'; lbl = 'SL \u22121R'; }
     else if (s.outcome === 'open') { cls = 'open'; lbl = 'Active'; }
     else if (s.outcome === 'timeout') { cls = ''; lbl = 'Timeout' + (s.rMult != null ? ' ' + tpRfmt(s.rMult) : ''); }
@@ -376,13 +392,17 @@ function tpDraw() {
     }
   }
 
-  /* time labels */
-  g.textAlign = 'center'; g.fillStyle = C.mut; g.font = '9.5px "JetBrains Mono", monospace';
-  const tSteps = Math.max(2, Math.min(6, Math.floor(availW / 105)));
+  /* time labels — mobile par narrow width me sirf time / kam labels taaki overlap na ho */
+  g.textAlign = 'center'; g.fillStyle = C.mut;
+  g.font = (availW < 185 ? '8.5px' : '9.5px') + ' "JetBrains Mono", monospace';
+  const compactTime = availW < 175 && ctx.tf !== '1d';
+  const tSteps = Math.max(1, Math.min(6, Math.floor(availW / 105)));
   for (let q = 0; q <= tSteps; q++) {
     const i = from + Math.round((count - 1) * q / tSteps);
-    const x = Math.max(padL + 32, Math.min(lastX - 32, X(i)));
-    g.fillText(tpDate(k[i][0], ctx.tf !== '1d'), x, plotB + 12);
+    const txt = compactTime ? tpTimeShort(k[i][0]) : tpDate(k[i][0], ctx.tf !== '1d');
+    const half = Math.max(20, g.measureText(txt).width / 2 + 2);
+    const x = Math.max(padL + half, Math.min(lastX - half, X(i)));
+    g.fillText(txt, x, plotB + 12);
   }
 
   /* candles */
@@ -413,9 +433,9 @@ function tpDraw() {
   g.beginPath(); g.moveTo(lastX + .5, plotT); g.lineTo(lastX + .5, plotB); g.stroke();
   g.setLineDash([]);
   g.font = 'bold 8.5px "JetBrains Mono", monospace'; g.textBaseline = 'middle';
-  g.fillStyle = C.cy; g.textAlign = 'center';
-  g.fillText('NOW', lastX, 11);
-  g.fillStyle = long ? C.up : C.dn;
+  g.fillStyle = C.cy; g.textAlign = 'right';
+  g.fillText('NOW', lastX - 3, 11);
+  g.fillStyle = long ? C.up : C.dn; g.textAlign = 'center';
   g.fillText((long ? '\u25b2 LONG' : '\u25bc SHORT') + ' PLAN', lastX + zw / 2, 11);
   g.fillStyle = C.mut; g.font = '8.5px "JetBrains Mono", monospace';
   g.fillText('R:R 1:1.5', lastX + zw / 2, plotB - 17);

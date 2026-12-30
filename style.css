@@ -136,10 +136,10 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 #chartLbl{font-size:12px;color:var(--mut);font-family:var(--mono)}
 .tvlink{margin-left:auto;font-size:11.5px;color:var(--mut);text-decoration:none;white-space:nowrap}
 .tvlink:hover{color:var(--cy);text-decoration:underline}
-#chart{position:relative;height:580px;width:100%;border-radius:8px;overflow:hidden;background:#060f1d}
+#chart{position:relative;height:580px;width:100%;border-radius:8px;overflow:hidden;background:#060f1d;isolation:isolate}
 #chart[hidden]{display:none}
 /* main deck GoCharting SDK chart mount + loading/error overlay */
-.mgc{position:absolute;inset:0;width:100%;height:100%;background:#060f1d}
+.mgc{position:absolute;inset:0;width:100%;height:100%;background:#060f1d;isolation:isolate}
 .mgc-msg{max-width:min(620px,92%);display:flex;flex-direction:column;align-items:center;gap:10px}
 .mgc-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 #gcRetry[hidden]{display:none}
@@ -351,8 +351,10 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
 }
 #cb:hover{transform:scale(1.07)}
 #cw{
-  position:fixed;right:18px;bottom:86px;z-index:50;width:min(400px,94vw);height:min(570px,74vh);display:none;flex-direction:column;
-  background:#0a1628f5;border:1px solid #4fd1e855;border-radius:14px;box-shadow:0 12px 50px #000c;backdrop-filter:blur(12px);overflow:hidden;
+  position:fixed;right:18px;bottom:calc(var(--chat-bottom, 86px) + env(safe-area-inset-bottom, 0px));z-index:50;
+  width:min(400px,94vw);height:min(570px,74vh);height:min(570px,var(--chat-maxh,74dvh));display:none;flex-direction:column;
+  background:#0a1628f5;border:1px solid #4fd1e855;border-radius:14px;box-shadow:0 12px 50px #000c;
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow:hidden;
 }
 #cw.on{display:flex}
 #ch{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;font-size:13px}
@@ -421,11 +423,16 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
   .hright{gap:7px}
   .alert-form{grid-template-columns:1fr 1fr;grid-auto-rows:auto}
   .alert-form .btn{grid-column:1/-1}
+  /* iOS Safari me 16px se chhota input focus par page zoom karta hai */
+  #ci{font-size:16px}
+  #cs{min-height:42px;padding:9px 16px}
+  #cx{padding:6px 9px;font-size:15px}
+  .qp-grid .inp{font-size:16px;padding:7px 8px}
 }
 @media(max-width:420px){
   .rk-grid{grid-template-columns:1fr 1fr}
-  #cb{width:50px;height:50px;font-size:22px;right:12px;bottom:12px}
-  #cw{right:3vw;bottom:72px}
+  #cb{width:50px;height:50px;font-size:22px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom, 0px))}
+  #cw{left:8px;right:8px;width:auto}
 }
 @media(prefers-reduced-motion:reduce){
   #tp{animation:none}
@@ -481,7 +488,7 @@ table.tbl td.num,table.tbl th.num{text-align:right;font-family:var(--mono)}
 .btn.buy{background:linear-gradient(90deg,#3ddc97,#2bb6a3);color:#04120c;box-shadow:0 0 18px #3ddc9755}
 .qposbtns{display:flex;gap:5px;margin-left:2px}
 .qposbtns .btn{letter-spacing:.02em}
-.chartwrap{position:relative;min-width:0}
+.chartwrap{position:relative;min-width:0;isolation:isolate}
 .qp{
   position:absolute;z-index:6;right:10px;top:10px;width:min(300px,calc(100% - 20px));
   background:#0a1628f7;border:1px solid #4fd1e866;border-radius:12px;padding:10px;
@@ -664,15 +671,15 @@ body.nm-open{overflow:hidden}
 
 /* ---------- strategy → chart trade plan overlay ---------- */
 table.tbl tr.strat-row.sel td{background:#4fd1e824;box-shadow:inset 0 0 0 9999px #4fd1e80a}
-.tp{
+#tradePlan{
   position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;
   background:linear-gradient(180deg,#081426,#060f1d 65%);
   border:1px solid #1f3f66;border-radius:8px;overflow:hidden;
   box-shadow:0 12px 40px #000a;animation:tpIn .2s ease-out;
 }
 @keyframes tpIn{from{opacity:0;transform:scale(.985)}}
-.tp[hidden]{display:none!important}
-.tp-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 9px;border-bottom:1px solid var(--line);background:#0a1930ee;flex:0 0 auto}
+#tradePlan[hidden]{display:none!important}
+.tp-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:6px 9px;border-bottom:1px solid var(--line);background:#0a1930;flex:0 0 auto}
 .tp-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;flex:1 1 210px}
 .tp-title b{font-size:12.5px;line-height:1.3}
 .tp-title .mut{font:10.5px var(--mono)}
@@ -692,7 +699,7 @@ table.tbl tr.strat-row.sel td{background:#4fd1e824;box-shadow:inset 0 0 0 9999px
   background:radial-gradient(700px 220px at 12% -20%,#12294a55,transparent 70%),linear-gradient(180deg,#081324,#060f1d);
 }
 .tp-canvas canvas{display:block;width:100%;height:100%}
-.tp-info{flex:0 1 auto;max-height:48%;overflow:auto;padding:7px 8px 8px;display:grid;grid-template-columns:1fr 1.1fr 1.18fr;gap:7px;align-items:start}
+.tp-info{flex:0 1 auto;max-height:48%;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:7px 8px 8px;display:grid;grid-template-columns:1fr 1.1fr 1.18fr;gap:7px;align-items:start}
 .tp-card{background:#0b1a30cc;border:1px solid var(--line);border-radius:9px;padding:7px 9px;min-width:0}
 .tp-card h4{margin:0 0 5px;font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--cy);font-weight:700;display:flex;align-items:center;gap:4px}
 .tp-card.hist h4{color:var(--violet)}
@@ -719,7 +726,7 @@ table.tbl tr.strat-row.sel td{background:#4fd1e824;box-shadow:inset 0 0 0 9999px
 .tp-rate b{color:var(--txt)}
 .tp-chips{display:flex;flex-wrap:wrap;gap:3px}
 .tp-chip{font:9.5px var(--mono);padding:1.5px 5px;border-radius:5px;border:1px solid var(--line);background:#081426;color:var(--mut);white-space:nowrap;cursor:default}
-.tp-chip.tp{color:var(--buy);border-color:#3ddc9755;background:#3ddc970e}
+.tp-chip.win{color:var(--buy);border-color:#3ddc9755;background:#3ddc970e}
 .tp-chip.sl{color:var(--sell);border-color:#ff5c7a55;background:#ff5c7a0e}
 .tp-chip.open{color:var(--gold);border-color:#ffc85755;background:#ffc8570e}
 .tp-note{grid-column:1/-1;font-size:10px;line-height:1.5;color:var(--mut);border-top:1px dashed var(--line);padding-top:5px}
@@ -728,9 +735,13 @@ table.tbl tr.strat-row.sel td{background:#4fd1e824;box-shadow:inset 0 0 0 9999px
   .tp-card.hist{grid-column:1/-1}
 }
 @media(max-width:760px){
+  /* Strategy ka trade plan khula ho to mobile par chart bada ho jata hai
+     taaki plan canvas + info cards dono aaram se dikhein */
+  body.tp-open #chart, body.tp-open .tdchart{height:78vh;height:min(78dvh, 660px)}
   .tp-head{padding:5px 7px}
   .tp-title b{font-size:11.5px}
-  .tp-acts .btn.sm{padding:2px 6px;font-size:10.5px}
+  .tp-acts .btn.sm{padding:4px 8px;font-size:11px;min-height:30px}
+  .tp-acts .xbtn{padding:5px 8px;font-size:14px}
   .tp-canvas{margin:5px 6px 0;min-height:170px}
   .tp-info{padding:6px;max-height:50%}
   .tp-note{font-size:9.5px}
@@ -861,7 +872,7 @@ select.of-sym{width:auto;min-width:140px;padding:5px 8px;font-size:12.5px}
 .of-ctitle{font:600 12.5px var(--mono);color:var(--txt)}
 .of-cchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ofchart{
-  position:relative;height:600px;width:100%;border-radius:8px;overflow:hidden;
+  position:relative;height:600px;width:100%;border-radius:8px;overflow:hidden;isolation:isolate;
   background:
     radial-gradient(1100px 340px at 15% -10%, #12294a55, transparent 65%),
     linear-gradient(180deg,#081324,#060f1d);
@@ -870,7 +881,7 @@ select.of-sym{width:auto;min-width:140px;padding:5px 8px;font-size:12.5px}
 .ofchart canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:crosshair}
 .ofchart canvas[hidden]{display:none}
 /* GoCharting SDK chart (Order Flow ka teesra chart mode) */
-.ofgc{position:absolute;inset:0;width:100%;height:100%;background:#060f1d}
+.ofgc{position:absolute;inset:0;width:100%;height:100%;background:#060f1d;isolation:isolate}
 .ofgc[hidden]{display:none}
 .ofgc-load{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:500 12.5px/1.6 var(--mono);color:var(--mut);background:#060f1de6}
 .ofgc-load[hidden]{display:none}

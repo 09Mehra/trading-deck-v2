@@ -33,14 +33,47 @@ function addMsg(text, who) {
 function renderSugs() {
   $('sug').innerHTML = SUGS.map(s => `<button class="sugchip">${esc(s)}</button>`).join('');
 }
+function closeChat() { $('cw').classList.remove('on'); }
+
+/* Mobile keyboard ke saath chat panel ko theek jagah rakhne ke liye:
+   visualViewport se pata karte hain keyboard kitni jagah le raha hai aur
+   panel ki height/bottom CSS variables update karte hain. */
+let chatFitRaf = 0, chatKbWasOpen = false;
+function fitChatViewport(scrollBottom) {
+  const root = document.documentElement;
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  const kbOpen = kb > 24;
+  const narrow = window.innerWidth <= 760;
+  const base = narrow ? (kbOpen ? 8 : 72) : (kbOpen ? 12 : 86);
+  const maxH = kbOpen
+    ? Math.max(220, Math.min(570, vv.height - 16))
+    : Math.max(220, Math.min(570, vv.height * 0.74, vv.height - 96));
+  root.style.setProperty('--chat-bottom', Math.round(kb + base) + 'px');
+  root.style.setProperty('--chat-maxh', Math.round(maxH) + 'px');
+  const cw = $('cw');
+  if (cw && cw.classList.contains('on') && (scrollBottom || (kbOpen && !chatKbWasOpen))) {
+    const cm = $('cm');
+    if (cm) cm.scrollTop = cm.scrollHeight;
+  }
+  chatKbWasOpen = kbOpen;
+}
+function scheduleChatFit(scrollBottom) {
+  cancelAnimationFrame(chatFitRaf);
+  chatFitRaf = requestAnimationFrame(() => fitChatViewport(scrollBottom));
+}
+
 function openChat() {
   $('cw').classList.add('on');
+  fitChatViewport(true);
+  setTimeout(() => fitChatViewport(true), 120);
+  setTimeout(() => fitChatViewport(false), 420);
   if (!chatGreeted) {
     chatGreeted = true;
     addMsg('Namaste! Main aapka trading AI assistant hoon. English, Hindi ya Hinglish me kuch bhi poochho \u2014 market, strategy, is chart ka analysis, risk ya journal.', 'a');
   }
 }
-function closeChat() { $('cw').classList.remove('on'); }
 
 function buildContext() {
   const s = (typeof jnData === 'function') ? jnData() : null;
@@ -115,9 +148,11 @@ async function sendChat(preset) {
     if (hist.length > 40) hist.splice(0, hist.length - 40);
   } catch (e) {
     w.classList.remove('typing');
-    const msg = e.name === 'AbortError'
-      ? 'Timeout: AI ne 95 second me jawab nahi diya. Dobara try karein.'
-      : e.message;
+    let msg;
+    if (e.name === 'AbortError') msg = 'Timeout: AI ne 95 second me jawab nahi diya. Dobara try karein.';
+    else if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(e.message || '')) {
+      msg = 'Network problem: server tak nahi pahuncha. Check karein phone aur PC same Wi-Fi par hain aur server chal raha hai.';
+    } else msg = e.message || 'Kuch galat ho gaya \u2014 dobara try karein.';
     w.innerHTML = '\u26a0 ' + esc(msg);
     hist.pop();
   } finally {
@@ -125,7 +160,8 @@ async function sendChat(preset) {
     chatBusy = false;
     $('cs').disabled = false;
     $('cm').scrollTop = 1e9;
-    if ($('cw').classList.contains('on')) input.focus();
+    /* Touch devices par reply ke baad keyboard dobara force open na karein */
+    if ($('cw').classList.contains('on') && window.matchMedia && window.matchMedia('(pointer:fine)').matches) input.focus();
   }
 }
 
@@ -160,6 +196,14 @@ function bindChat() {
     if (b) sendChat(b.textContent);
   });
   $('aiBadge').addEventListener('click', openChat);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => scheduleChatFit());
+    window.visualViewport.addEventListener('scroll', () => scheduleChatFit());
+  }
+  window.addEventListener('resize', () => scheduleChatFit());
+  window.addEventListener('orientationchange', () => setTimeout(() => scheduleChatFit(true), 300));
+  $('ci').addEventListener('focus', () => setTimeout(() => scheduleChatFit(false), 260));
+  fitChatViewport(false);
   document.addEventListener('keydown', e => {
     const tag = (document.activeElement && document.activeElement.tagName) || '';
     const typing = /INPUT|TEXTAREA|SELECT/.test(tag);

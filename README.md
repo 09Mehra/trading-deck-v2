@@ -41,6 +41,7 @@ Wi-Fi par use karein (dashboard me koi login nahi hai). Wapas sirf PC par chalan
 `"host": "127.0.0.1"` kar dein. Windows firewall me port 5000 allow hai (LocalSubnet only).
 
 AI (Gemini ya Ollama) bhi phone se kaam karega — model/server PC par chalega, phone sirf dashboard kholta hai.
+Chat panel mobile keyboard ke hisaab se khud adjust hota hai (input ke upar aata hai, iOS zoom nahi hota), aur Strategy Lab ki kisi row par tap karne par trade plan mobile par bade chart me dikhta hai (Paper / Chat / ✕ buttons tapable). Agar chat me "Network problem" aaye to phone aur PC same Wi-Fi par hain ya nahi aur PC par server chal raha hai ya nahi check karein; Gemini key sirf PC ke `config.json` me hoti hai.
 
 ## Video → Text (local Whisper)
 
@@ -305,6 +306,7 @@ Historical stats simulation: entry at signal candle close, SL/T1/T2 usi waqt ke 
 - **Main chart GoCharting load nahi hua / built-in fallback dikh raha hai** — `gocharting.com` CDN ke liye internet chahiye (ad-blocker ho to allow karo); demo key evaluation ke liye hai. Fallback me built-in canvas chart (candles + EMA/volume) chalta rehta hai — `↻ GoCharting` chip dabane par SDK dobara load hota hai. Agar chart par galat symbol/timeframe dikhe to page reload karo (SDK sessionStorage layout band karne ke liye `autoSave: false` set hai).
 - **Order Flow me GoCharting chart load nahi hua / error overlay** — `gocharting.com` CDN ke liye internet chahiye (ad-blocker ho to allow karo); demo key evaluation ke liye hai. Tabhi bhi **Simple** ya **Full** chart kaam karta hai — GoCharting chip (error state me) ya 🔄 Analyze dabane par retry hota hai. Server restart ke baad bhi font 404 aaye to `fonts/ibm-plex-mono/` folder check karo.
 - **3D globe nahi dikha** — browser me WebGL off ho sakta hai; ya CDN block ho. Baaki app normal chalega.
-- **AI "setup" dikha raha hai** — `config.json` me key daal kar `run.bat` dobara chalayein.
+- **AI "setup" dikha raha hai** — `config.json` me key daal kar `run.bat` dobara chalayein. Phone par AI na chale to pehle PC par wahi page kholo: PC par chale aur phone par nahi, to phone/PC same Wi-Fi aur `"host": "0.0.0.0"` check karein (key server-side padhi jaati hai).
+- **Mobile par chat panel keyboard ke peeche chhup jata tha / Strategy row par tap karne par trade plan nahi dikhta tha** — fix ho chuka hai: chat panel `visualViewport` ke saath keyboard ke upar shift hota hai; trade plan overlay GoCharting SDK ke andar ke high z-index layers ke upar dikhta hai (chart/Order Flow par stacking context) aur mobile par khulte hi bada ho jata hai. Purana page ho to hard refresh karein (server HTML/CSS/JS par `no-store` bhejta hai).
 - **Telegram "setup" dikha raha hai** — `telegram_bot_token` aur `telegram_chat_id` dono bharein, phir server restart karein. Bot ko pehle `/start` bhejna zaroori hai.
 - **Journal/alerts/paper portfolio gayab** — ye browser ke localStorage me hain; browser ka data clear karne par chale jayenge (isliye journal CSV export karte rahein).
