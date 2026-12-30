@@ -9,7 +9,6 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://s3.tradingview.com/tv.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 </head>
 <body>
@@ -126,15 +125,19 @@
     <section class="p chartp" id="chartPanel">
       <div class="ctool">
         <span id="chartLbl"></span>
+        <button class="chip" id="gcRetry" hidden title="GoCharting chart dobara load karo">↻ GoCharting</button>
         <div class="chips" id="studies"></div>
         <div class="qposbtns">
           <button class="btn buy sm" id="qLong" title="Chart se seedha paper LONG position (virtual)">▲ Long</button>
           <button class="btn sell sm" id="qShort" title="Chart se seedha paper SHORT position (virtual)">▼ Short</button>
         </div>
-        <a class="tvlink" id="tvLink" target="_blank" rel="noopener noreferrer">TradingView par kholo ↗</a>
+        <a class="tvlink" id="tvLink" target="_blank" rel="noopener noreferrer" title="GoCharting web terminal naye tab me kholo">GoCharting ↗</a>
       </div>
       <div class="chartwrap">
-        <div id="chart"></div>
+        <div id="chart">
+          <div id="mgcChart" class="mgc"></div>
+          <div id="mgcLoad" class="ofgc-load" hidden></div>
+        </div>
         <div id="tdChart" class="tdchart" hidden>
           <canvas id="tdc"></canvas>
           <div id="tdcOhlc" class="tdcohlc" hidden></div>

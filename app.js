@@ -163,21 +163,13 @@ function drawSpark(name, data) {
   ctx.fill();
 }
 
-/* ---------- TradingView chart + studies ---------- */
+/* ---------- main chart (GoCharting SDK) + fallback studies ---------- */
+/* Sirf wahi studies jo built-in fallback canvas chart actually draw karta hai.
+   GoCharting SDK chart me indicators/drawings SDK ke toolbar se lagte hain. */
 const STUDY_DEFS = [
-  ['ema', 'EMA 20/50', [
-    { id: 'MAExp@tv-basicstudies', inputs: { length: 20 } },
-    { id: 'MAExp@tv-basicstudies', inputs: { length: 50 } }
-  ]],
-  ['ema60260', 'EMA 60/260', [
-    { id: 'MAExp@tv-basicstudies', inputs: { length: 60 } },
-    { id: 'MAExp@tv-basicstudies', inputs: { length: 260 } }
-  ]],
-  ['bb', 'Bollinger', ['BB@tv-basicstudies']],
-  ['rsi', 'RSI', ['RSI@tv-basicstudies']],
-  ['macd', 'MACD', ['MACD@tv-basicstudies']],
-  ['vol', 'Volume', []],   // built-in volume pane (widget option), not a study
-  ['srsi', 'Stoch RSI', ['StochRSI@tv-basicstudies']]
+  ['ema', 'EMA 20/50', []],
+  ['ema60260', 'EMA 60/260', []],
+  ['vol', 'Volume', []]
 ];
 const STUDY_MAP = {};
 STUDY_DEFS.forEach(s => { STUDY_MAP[s[0]] = s[2]; });
@@ -191,42 +183,17 @@ let chartKey = '';
 
 function renderStudyChips() {
   $('studies').innerHTML = STUDY_DEFS.map(([id, label]) =>
-    `<button class="chip ${studies.includes(id) ? 'on' : ''}" data-study="${id}" title="TradingView study on/off">${label}</button>`).join('');
+    `<button class="chip ${studies.includes(id) ? 'on' : ''}" data-study="${id}" title="Built-in fallback chart par study on/off (GoCharting me indicators SDK toolbar se)">${label}</button>`).join('');
 }
 function renderChart() {
-  const india = state.curSrc === 'in' && chartSym === SYM[state.cur].tv;
-  const key = (india ? 'tdc' : 'tv') + '|' + chartSym + '|' + state.tf + '|' + studies.join(',');
+  /* Order Flow view active ho to main deck chart hidden hai — wapas aane par render hoga */
+  if (document.querySelector('main.of-mode')) { chartKey = ''; return; }
+  const key = 'gc|' + chartSym + '|' + state.cur + '|' + state.curSrc + '|' + state.tf + '|' + studies.join(',');
   if (key === chartKey) return;
   chartKey = key;
-  const fromGlobe = chartSym !== SYM[state.cur].tv;
-  $('chartLbl').textContent = `${chartSym} \u00b7 ${state.tf}${fromGlobe ? ' \u00b7 globe se' : ''}${india ? ' \u00b7 built-in chart' : ''}`;
-  $('tvLink').href = 'https://www.tradingview.com/chart/?symbol=' + encodeURIComponent(chartSym);
-  $('studies').hidden = india;
-  if (india) {
-    if (typeof tdChartShow === 'function') tdChartShow();
-    return;
-  }
-  if (typeof tdChartHide === 'function') tdChartHide();
-  const el = $('chart');
-  el.hidden = false;
-  if (!window.TradingView) {
-    el.innerHTML = '<p class="mut" style="padding:16px">Chart load nahi hua: internet ya ad-blocker check karein (s3.tradingview.com).</p>';
-    return;
-  }
-  el.innerHTML = '';
-  const st = [];
-  studies.forEach(id => (STUDY_MAP[id] || []).forEach(x => st.push(x)));
-  try {
-    new TradingView.widget({
-      container_id: 'chart', symbol: chartSym, interval: TV_INT[state.tf], theme: 'dark', autosize: true,
-      timezone: 'Asia/Kolkata', allow_symbol_change: false, withdateranges: true, hide_side_toolbar: false,
-      studies: st, volume: studies.includes('vol'), enable_publishing: false, save_image: false,
-      backgroundColor: 'rgba(10, 22, 40, 0.35)', gridColor: 'rgba(29, 53, 87, 0.35)'
-    });
-  } catch (e) {
-    el.innerHTML = '<p class="mut" style="padding:16px">Chart render error: ' + esc(e.message) + '</p>';
-    chartKey = '';
-  }
+  $('tvLink').href = 'https://gocharting.com/';
+  $('tvLink').title = 'GoCharting web terminal naye tab me kholo';
+  if (typeof mgcShow === 'function') mgcShow();
 }
 function chart(tvSym) {
   if (!tvSym) return;
@@ -671,6 +638,6 @@ function renderSessions() {
     try {
       tm = now.toLocaleTimeString('en-IN', { timeZone: c[7], hour: '2-digit', minute: '2-digit', hour12: false });
     } catch (e) { /* ignore */ }
-    return `<span class="spill ${on ? 'on' : ''}" data-tv="${esc(c[5])}" title="${esc(c[6])} \u2192 TradingView chart"><i></i>${esc(c[0])} <span class="mono">${tm}</span></span>`;
+    return `<span class="spill ${on ? 'on' : ''}" data-tv="${esc(c[5])}" title="${esc(c[6])} \u2192 chart (GoCharting / feed check)"><i></i>${esc(c[0])} <span class="mono">${tm}</span></span>`;
   }).join('');
 }

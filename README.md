@@ -93,7 +93,7 @@ Header ke **🧭 Features** button se ek panel khulta hai jo poore dashboard ka 
 | Section | Details |
 | --- | --- |
 | Watchlist + ticker | Crypto (Delta Exchange), **India (NSE/BSE)** aur Forex/Gold (Yahoo Finance) ke live prices, 1h sparklines, 3s refresh |
-| Chart | TradingView chart — timeframe 5m/15m/30m/1h/4h/1d, EMA 20/50, EMA 60/260, Bollinger, RSI, MACD, Volume, Stoch RSI on/off |
+| Chart | **GoCharting SDK chart** (Crypto, Forex/Gold aur India sab ke liye) — timeframe 5m/15m/30m/1h/4h/1d, candles + volume; indicators, drawings aur chart types SDK ke toolbar se. SDK load/init fail ya offline ho to built-in canvas **fallback** chart (EMA20/50, optional EMA60/260, volume, paper position lines, crosshair OHLC) + **↻ GoCharting** retry chip |
 | Quick LONG / SHORT | Chart toolbar ke **▲ Long** / **▼ Short** se paper ticket khulta hai — live entry, ATR-based (ya selected strategy ka) SL/TP, 1% risk ke hisaab se qty, R:R preview. Confirm karte hi position khul jati hai aur chart ke neeche position chip (entry, SL, TP, live P&L) dikhta hai |
 | AI signal | EMA 20/50 + MACD + RSI composite score, ATR(14) ke saath explanation; **🧠 Brain memory** se setup ka past win rate, confidence % aur strategy rules; signal ko Telegram par share karein |
 | AI Brain | Local SQLite memory (`brain.db`): signals + auto-evaluated outcomes (win/loss/return), win rate, knowledge base (notes + video transcripts), AI chat memory |
@@ -132,13 +132,15 @@ Keyboard: `/` = AI chat kholo, `Esc` = chat ya chart ticket band karo.
 - **45 OF Momentum Buy / 46 OF Momentum Sell:** Class 4 momentum candle — green/red candle jo range ke top/bottom 25% me close ho, body ≥ 50% range, opposing wick ≤ 15% range, volume ≥ 1.5× 20-bar average (volume na ho to range ≥ 1.25×ATR). Location filter: 20-bar support/resistance ke paas aur opposing level se door. Entry candle extreme + buffer breakout, SL candle ke doosre extreme, target 2R, max 20 candles.
 - **Order Flow tab:** header me **🌊 Order Flow** — alag view + apna chart (Simple default: candles + levels + selected strategy ke entry/exit markers + niche delta proxy histogram; Full: EMA20/50, CVD proxy, volume, absorption markers bhi; GoCharting: wahi candles professional GoCharting SDK chart me — indicators/drawings/chart types SDK toolbar se, demo key + internet chahiye) aur sirf order-flow strategies ka table (15 rows). Delta proxy = CLV × volume (CLV = (2×close − high − low) / range); CVD proxy = cumulative delta; Value Area/POC/PDH/PDL sirf 30m India par TPO-style approx, warna 20-bar S/R. **Real footprint/delta feed nahi hai — sab approx hai.**
 
-### GoCharting chart mode (Order Flow tab)
+### GoCharting chart (main deck + Order Flow tab)
 
-- Order Flow chart card me **Simple | Full | GoCharting** chips hain. **GoCharting** chip official GoCharting SDK (UMD bundle, `gocharting.com` CDN se, pehli baar ~4 MB) se professional chart render karta hai — data wahi dashboard candles (`/api/candles` / `OF.k`), SDK datafeed (`resolveSymbol`, `searchSymbols`, `getBars`, `subscribeBars`, `unsubscribeBars`) ke through; live tick par last candle update (`ofGcPushTick`) hota hai.
-- SDK ke toolbar se indicators, drawing tools aur chart types milte hain (22 unavailable indicators SDK config me excluded hain). Overlay chips (EMA, Levels, Δ proxy, CVD, Signals, Absorption) aur window chips (80/140/220) sirf Simple/Full me dikhte hain — **strategy markers + Δ/CVD proxy ke liye Simple ya Full use karo**. Symbol/timeframe badalne par chart dobara ban jata hai; mode `td2_ofmode` me reload ke baad bhi persist hota hai.
-- **Demo key + internet:** abhi SDK ki **demo/evaluation license key** (`demo-550e8400-e29b-41d4-a716-446655440000`) embedded hai aur SDK script internet se aata hai. Public/production use ke liye apna GoCharting SDK license lo aur `orderflow.js` me `OF_GC_LICENSE` (aur zaroorat ho to `OF_GC_SDK`) badlo. Bina internet ke GoCharting load nahi hoga — Simple/Full hamesha offline chalte hain.
+- **Main deck chart:** TradingView ka free widget hata diya (wo NSE/BSE symbols nahi dikhata tha). Ab main deck ka chart **har symbol** (Crypto, Forex/Gold, India NIFTY/BANK NIFTY/SENSEX/stocks) ke liye official **GoCharting SDK** (UMD bundle, `gocharting.com` CDN se, pehli baar ~4 MB) se render hota hai — data dashboard ke apne `/api/candles` (`klFor(src, sym, tf, 1000)`) candles se, SDK datafeed (`resolveSymbol`, `searchSymbols`, `getBars`, `subscribeBars`, `unsubscribeBars`) ke through. Live tick par last candle update hota hai aur 45s me candles cache refresh hota hai. Chart label me `· GoCharting` dikhta hai; indicators/drawings/chart types SDK toolbar se lagte hain.
+- **Fallback:** SDK load/init fail (internet/CDN block ya ad-blocker) ya 15s timeout par built-in canvas chart dikhta hai (label `· built-in fallback`, toast warning, `↻ GoCharting` retry chip + fallback studies chips). Retry chip ya symbol/TF badalne par GoCharting dobara try hota hai. Globe se aaye watchlist symbol (jaise `BSE:SENSEX`) bhi GoCharting chart me khulte hain; jo index symbols dashboard feed me nahi hain unke liye overlay message + `↩ Current symbol` button aata hai.
+- **Order Flow tab:** chart card me **Simple | Full | GoCharting** chips hain. **GoCharting** chip wahi SDK chart Order Flow ke candles (`OF.k`) se render karta hai; live tick par `ofGcPushTick` se last candle update hota hai. SDK ke toolbar se indicators, drawing tools aur chart types milte hain (22 unavailable indicators SDK config me excluded hain). Overlay chips (EMA, Levels, Δ proxy, CVD, Signals, Absorption) aur window chips (80/140/220) sirf Simple/Full me dikhte hain — **strategy markers + Δ/CVD proxy ke liye Simple ya Full use karo**. Symbol/timeframe badalne par chart dobara ban jata hai; mode `td2_ofmode` me reload ke baad bhi persist hota hai.
+- **`autoSave: false` (zaroori):** GoCharting SDK default me sessionStorage layout restore karta hai jo naye `symbol`/`interval` ko purane chart ke interval se override kar deta tha (jaise 1h maangne par 30m). Isliye dono jagah SDK config me `autoSave: false` hai — ab timeframe hamesha dashboard ke TF se match karta hai.
+- **Demo key + internet:** abhi SDK ki **demo/evaluation license key** (`demo-550e8400-e29b-41d4-a716-446655440000`) embedded hai aur SDK script internet se aata hai. Public/production use ke liye apna GoCharting SDK license lo aur `orderflow.js` me `OF_GC_LICENSE` (aur zaroorat ho to `OF_GC_SDK`) badlo. Bina internet ke GoCharting load nahi hoga — main deck par built-in canvas fallback aur Order Flow me Simple/Full hamesha offline chalte hain.
 - **Fonts local:** SDK apne `IBM Plex Mono` (400/500/600) fonts root-relative `ibm-plex-mono/IBMPlexMono-*.woff2` se maangta hai, isliye `fonts/ibm-plex-mono/` me woff2 files + `OFL.txt` (SIL Open Font License) rakhi hain aur `server.py` ka `GET /ibm-plex-mono/<name>` route unhe serve karta hai — console me 404 nahi aata.
-- **Failure handling:** internet/CDN block, init error ya 20s timeout par chart card me error overlay + legend me status dikhta hai; Simple/Full tabhi bhi kaam karte rehte hain, aur GoCharting chip (error state me) ya 🔄 Analyze dobara dabane par retry hota hai.
+- **Failure handling (Order Flow):** internet/CDN block, init error ya 20s timeout par chart card me error overlay + legend me status dikhta hai; Simple/Full tabhi bhi kaam karte rehte hain, aur GoCharting chip (error state me) ya 🔄 Analyze dobara dabane par retry hota hai.
 
 ### Strategy 47–52 (11th video — High Wave, Consumption Breakout, Wide Pullback approx)
 
@@ -198,7 +200,7 @@ Kaam kaise karta hai: browser `POST /api/news/summary` par news ka title/excerpt
 4. Chart ke neeche **position chip** dikhega: side, qty, entry, SL, TP aur live P&L. Chip par `✕` se close, chip par click se paper portfolio panel.
 5. SL/TP hit hote hi position auto-close (beep ke saath).
 
-> Chart TradingView ka free embed hai, isliye uske andar drawing inject nahi hoti — ticket aur position chip chart ke upar/neeche overlay me dikhte hain. Real order kahin nahi jata.
+> Chart GoCharting SDK chart hai (fallback me built-in canvas) — ticket aur position chip chart ke upar/neeche overlay me dikhte hain, SDK ke andar drawing inject nahi hoti. Real order kahin nahi jata.
 
 ## AI setup (optional)
 
@@ -245,8 +247,8 @@ Telegram me alerts aur signal bhejne ke liye (bilkul free):
 - **Yahoo Finance** (yfinance) — Forex aur Gold: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/INR, Gold.
 - **Yahoo Finance — India** — NSE/BSE indices (`^NSEI`, `^NSEBANK`, `^BSESN`) aur `.NS` stocks. Quotes ~15 min delayed; candles 15m/1h/4h/1d.
 - **RSS** — Economic Times, LiveMint, Business Standard, Investing.com, CNBC, CoinTelegraph, Decrypt, Yahoo Finance.
-- **TradingView** widget — crypto chart **Delta Exchange India** ka hi data dikhata hai (`DELTAIN:BTCUSD.P`, `DELTAIN:ETHUSD.P`, `DELTAIN:SOLUSD.P`, `DELTAIN:XRPUSD.P`, `DELTAIN:BNBUSD.P`) — Binance nahi. Three.js globe, world-atlas land map (CDN se load hote hain — internet chahiye).
-- **GoCharting SDK** — Order Flow tab ka optional GoCharting chart `https://gocharting.com/sdk/library/demo-550e8400-e29b-41d4-a716-446655440000/index.umd.js` se load hota hai (demo key, internet chahiye; production ke liye license). Data feed hamara hi `/api/candles` hai. IBM Plex Mono fonts (`fonts/ibm-plex-mono/`, OFL) local serve hote hain.
+- **GoCharting SDK** — main deck ka chart (har symbol: Crypto/Forex/India) aur Order Flow tab ka GoCharting mode dono `https://gocharting.com/sdk/library/demo-550e8400-e29b-41d4-a716-446655440000/index.umd.js` se load hote hain (demo key, internet chahiye; production ke liye license). Data feed hamara hi `/api/candles` hai (crypto candles **Delta Exchange India** se — Binance nahi). SDK fail/offline par main deck built-in canvas fallback dikhata hai. Three.js globe, world-atlas land map (CDN se load hote hain — internet chahiye).
+- **TradingView widget hata diya** — free widget NSE/BSE symbols nahi dikhata tha; ab uski jagah GoCharting SDK chart hai. IBM Plex Mono fonts (`fonts/ibm-plex-mono/`, OFL) local serve hote hain.
 
 Server par candles cache hote hain (Delta 20s, Yahoo 60s) taaki APIs par load kam pade. India quotes ~30s aur Forex ~15s cache hote hain. `config.json` aur baaki server files browser ko expose nahi hoti (sirf allowlisted front-end assets serve hote hain).
 
@@ -259,8 +261,9 @@ brain.js       Brain panel UI + signal insight line
 index.html     page structure
 style.css      dark neon theme + responsive layout
 core.js        helpers, symbols/cities, indicators, 52 strategies (incl. NRC/WRC + R-Delta/MR + IGB/IGS + OF Momentum + High Wave/Consumption/Wide Pullback approx) + backtest
-app.js         watchlist, ticker, chart, signal, MTF, quick backtest, Strategy Lab, sessions
-orderflow.js   Order Flow tab: apna canvas chart (Simple/Full: Δ/CVD proxy, levels, markers) + GoCharting SDK chart mode + order-flow strategies table + read card
+app.js         watchlist, ticker, chart (renderChart → GoCharting/fallback), signal, MTF, quick backtest, Strategy Lab, sessions
+chart.js       main deck chart: GoCharting SDK controller (datafeed, live tick, fallback/retry) + built-in canvas fallback (EMA/volume/paper lines/crosshair)
+orderflow.js   Order Flow tab: apna canvas chart (Simple/Full: Δ/CVD proxy, levels, markers) + GoCharting SDK chart mode + order-flow strategies table + read card; shared GoCharting SDK helpers (loader/TF/bars)
 fonts/ibm-plex-mono/  GoCharting SDK ke IBM Plex Mono fonts (400/500/600 woff2) + OFL.txt license
 desk.js        risk calculator + trade journal (+ CSV)
 market.js      price alerts, Telegram, funding/OI, order book, news + AI news summary modal
@@ -299,7 +302,7 @@ Historical stats simulation: entry at signal candle close, SL/T1/T2 usi waqt ke 
 ## Troubleshooting
 
 - **Prices "—" ya OFFLINE** — internet check karein; Delta/Yahoo kabhi-kabhi block karte hain, 3 second me retry hota rahega.
-- **Chart khaali** — ad-blocker `s3.tradingview.com` block kar raha hoga; chart ke upar diye link se TradingView par khol sakte hain.
+- **Main chart GoCharting load nahi hua / built-in fallback dikh raha hai** — `gocharting.com` CDN ke liye internet chahiye (ad-blocker ho to allow karo); demo key evaluation ke liye hai. Fallback me built-in canvas chart (candles + EMA/volume) chalta rehta hai — `↻ GoCharting` chip dabane par SDK dobara load hota hai. Agar chart par galat symbol/timeframe dikhe to page reload karo (SDK sessionStorage layout band karne ke liye `autoSave: false` set hai).
 - **Order Flow me GoCharting chart load nahi hua / error overlay** — `gocharting.com` CDN ke liye internet chahiye (ad-blocker ho to allow karo); demo key evaluation ke liye hai. Tabhi bhi **Simple** ya **Full** chart kaam karta hai — GoCharting chip (error state me) ya 🔄 Analyze dabane par retry hota hai. Server restart ke baad bhi font 404 aaye to `fonts/ibm-plex-mono/` folder check karo.
 - **3D globe nahi dikha** — browser me WebGL off ho sakta hai; ya CDN block ho. Baaki app normal chalega.
 - **AI "setup" dikha raha hai** — `config.json` me key daal kar `run.bat` dobara chalayein.

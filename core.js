@@ -93,7 +93,7 @@ const ccySym = s => ccyOf(s) === 'INR' ? '\u20b9' : '$';
 const fmtCurPrice = (s, p) => ccyOf(s) === 'INR' ? ccySym(s) + fmtPrice(p) : fmtPrice(p);
 const usdInr = () => (PR['USD/INR'] && PR['USD/INR'].p > 0 ? PR['USD/INR'].p : 0);
 
-// city, lat, lon, open UTC, close UTC, TradingView symbol, index name, timezone
+// city, lat, lon, open UTC, close UTC, chart symbol (watchlist ke tv se match hota hai), index name, timezone
 const CITIES = [
   ['Mumbai', 19, 73, 3.75, 10, 'BSE:SENSEX', 'BSE Sensex', 'Asia/Kolkata'],
   ['New York', 40.7, -74, 14.5, 21, 'SP:SPX', 'S&P 500 \u00b7 NYSE', 'America/New_York'],

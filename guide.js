@@ -70,30 +70,31 @@ const GUIDE_FEATURES = [
   },
   {
     id: 'chart', cat: 'chart', icon: '\ud83d\udcc8', title: 'Chart Panel',
-    what: 'TradingView ka chart (India symbols par built-in chart) \u2014 6 timeframes (5m, 15m, 30m, 1h, 4h, 1d), candles aur volume. Globe ya watchlist se symbol badalne par chart turant switch ho jata hai. \u201cTradingView par kholo\u201d full chart naye tab me kholta hai.',
-    how: 'AI signal panel ke timeframe dropdown se TF badlo; watchlist/globe se symbol chuno. Strategy Lab me kisi row par click karne par isi chart par trade plan overlay khulta hai.',
+    what: 'GoCharting SDK chart (Crypto, Forex/Gold aur India sab ke liye) \u2014 6 timeframes (5m, 15m, 30m, 1h, 4h, 1d), candles, volume aur SDK toolbar se indicators/drawings/chart types. Data dashboard ke apne candles se aata hai. Agar GoCharting SDK load na ho (internet/CDN block) to built-in canvas chart fallback dikhta hai. Globe ya watchlist se symbol badalne par chart turant switch ho jata hai. \u201cGoCharting \u2197\u201d web terminal naye tab me kholta hai.',
+    how: 'AI signal panel ke timeframe dropdown se TF badlo; watchlist/globe se symbol chuno. Indicators/drawings GoCharting chart ke toolbar se lagao. Strategy Lab me kisi row par click karne par isi chart par trade plan overlay khulta hai.',
     target: '#chartPanel', block: 'start',
     st() {
-      const india = state.curSrc === 'in';
+      const fb = typeof MGC !== 'undefined' && MGC.fallback;
       const label = gmTxt('chartLbl', 90) || (chartSym + ' \u00b7 ' + state.tf);
       const n = state.candles ? state.candles.length + ' candles loaded' : 'candles load ho rahi hain';
       return {
         tone: 'cy',
-        text: `${label} \u00b7 source: ${srcLabel(state.curSrc)}${india ? '' : ' \u00b7 TradingView widget'} \u00b7 ${n}`
+        text: `${label} \u00b7 source: ${srcLabel(state.curSrc)} \u00b7 ${fb ? 'built-in fallback' : 'GoCharting SDK'} \u00b7 ${n}`
       };
     }
   },
   {
     id: 'studies', cat: 'chart', icon: '\ud83e\uddea', title: 'Chart Studies (Indicators)',
-    what: 'Chart ke upar indicator chips \u2014 EMA 20/50, EMA 60/260, Bollinger Bands, RSI, MACD, Volume aur Stoch RSI. Jo chip ON hai wo chart par draw hota hai. India ke built-in chart par ye chips hidden rehte hain (wahan built-in indicators chalte hain).',
-    how: 'Chip par click = ON/OFF. Kam se kam ek study ON rehti hai; aapki choice browser me save hoti hai.',
+    what: 'Built-in fallback chart ke indicator chips \u2014 EMA 20/50, EMA 60/260 aur Volume. GoCharting SDK chart me indicators, drawings aur chart types SDK ke toolbar se lagte hain, isliye ye chips sirf fallback (built-in canvas) chart par dikhte hain. Jo chip ON hai wo fallback chart par draw hota hai.',
+    how: 'Chip par click = ON/OFF (fallback chart par). Kam se kam ek study ON rehti hai; aapki choice browser me save hoti hai.',
     target: '#chartPanel', block: 'start',
     st() {
       const on = gmStudyLabels();
-      if (state.curSrc === 'in') {
-        return { tone: 'cy', text: `Active (TradingView studies): ${on.length ? on.join(', ') : 'koi nahi'} \u00b7 ${state.cur} India symbol hai, isliye built-in chart apne fixed indicators (EMA/RSI/MACD/volume) dikhata hai` };
+      const fb = typeof MGC !== 'undefined' && MGC.fallback;
+      if (!fb) {
+        return { tone: 'cy', text: `GoCharting SDK chart active \u2014 indicators/drawings SDK toolbar se lagao. Fallback studies saved: ${on.length ? on.join(', ') : 'koi nahi'}` };
       }
-      return { tone: on.length ? 'ok' : 'mut', text: `ON studies: ${on.length ? on.join(', ') : 'koi nahi'} \u00b7 chart: ${chartSym} \u00b7 ${state.tf}` };
+      return { tone: on.length ? 'ok' : 'mut', text: `ON fallback studies: ${on.length ? on.join(', ') : 'koi nahi'} \u00b7 chart: ${chartSym} \u00b7 ${state.tf}` };
     }
   },
   {
@@ -367,7 +368,7 @@ const GUIDE_FEATURES = [
   },
   {
     id: 'globe', cat: 'market', icon: '\ud83c\udf0d', title: 'Global Markets (3D Globe + Sessions)',
-    what: 'Interactive 3D globe (drag, zoom, city par tap) \u2014 city par click karne se us market ka TradingView chart khulta hai. Saath me 24-hour session timeline, city clocks aur market open/closed pills; header me \ud83d\ude80 3000pt move easter egg bhi hai.',
+    what: 'Interactive 3D globe (drag, zoom, city par tap) \u2014 city par click karne se us market ka chart khulta hai (watchlist symbol ho to GoCharting chart; baaki index symbols par feed-na-hone ka message). Saath me 24-hour session timeline, city clocks aur market open/closed pills; header me \ud83d\ude80 3000pt move easter egg bhi hai.',
     how: 'City pill par click karo \u2192 chart us index par switch ho jata hai. Globe ko drag/zoom karke ghumao; session timeline har 15 sec update hoti hai.',
     target: '#globe', block: 'center',
     st() {

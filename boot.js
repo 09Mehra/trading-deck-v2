@@ -23,6 +23,7 @@ function bindShell() {
     renderStudyChips();
     renderChart();
   });
+  if ($('gcRetry')) $('gcRetry').addEventListener('click', () => { if (typeof mgcRetry === 'function') mgcRetry(); });
   $('tf').addEventListener('change', e => setTf(e.target.value));
   $('mtf').addEventListener('click', e => {
     const b = e.target.closest('[data-mtf]');

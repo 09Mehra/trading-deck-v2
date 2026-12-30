@@ -931,6 +931,7 @@ function ofGcCreate(key) {
     licenseKey: OF_GC_LICENSE,
     theme: 'dark',
     debugLog: false,
+    autoSave: false,   /* SDK sessionStorage layout restore band — warna purana interval/symbol override karta hai */
     exclude: { indicators: OF_GC_EXCLUDE },
     appCallback: () => {},
     onReady: (chart) => {
@@ -1001,11 +1002,14 @@ function showView(view, silent) {
   OF.view = of;
   if (!silent) store.set('td2_view', of ? 'orderflow' : 'deck');
   if (of) {
+    /* main deck ka GoCharting chart band karo (hidden container me zero-size render na ho) */
+    if (typeof mgcSuspend === 'function') mgcSuspend();
     ofSyncControls();
     if (!silent) window.scrollTo({ top: 0, behavior: 'auto' });
     ofAnalyze();
   } else if (!silent) {
     try { chartKey = ''; } catch (e) { /* ignore */ }
+    if (typeof mgcReset === 'function') mgcReset();
     if (typeof renderChart === 'function') renderChart();
     if (typeof tdcDraw === 'function' && typeof tdcMode === 'function' && tdcMode()) tdcDraw();
   }
