@@ -1398,23 +1398,126 @@ def resolve_provider():
     return 'gemini'
 
 
-def gemini_model(key):
-    if cfg_str('gemini_model'):
-        return cfg_str('gemini_model')
-    if not MISC_CACHE.get('gm'):
+# Gemini model selection + fallback:
+# - sirf stable flash/flash-lite chat models try karo (omni, preview, image, tts, live, thinking etc. nahi)
+# - order: config ka gemini_model -> last working model -> available flash-lite/flash models
+# - ek model 404 / quota / 5xx de to agla model try hota hai (free tier me har model ki quota alag hoti hai)
+GEMINI_PREF = (
+    'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest',
+    'gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest',
+    'gemini-2.5-flash',
+)
+GEMINI_SKIP_WORDS = (
+    'preview', 'exp', 'image', 'tts', 'live', 'thinking', 'omni', 'audio',
+    'embedding', 'embed', 'robotics', 'computer-use', 'lyria', 'transcribe',
+    'deep-research', 'antigravity', 'gemma', 'veo', 'imagen',
+)
+GEMINI_MODEL_BAD = {}   # model -> timestamp tak skip karna hai
+
+
+def _gemini_available(key):
+    """Account me generateContent wale model names (6 ghante cache)."""
+    now = time.time()
+    lst = MISC_CACHE.get('gm_list')
+    if lst and now - MISC_CACHE.get('gm_at', 0) < 6 * 3600:
+        return lst
+    try:
         r = requests.get('https://generativelanguage.googleapis.com/v1beta/models', params={'pageSize': 200},
-                         headers={'x-goog-api-key': key}, timeout=20).json()
-        if 'error' in r:
-            raise Exception(r['error'].get('message', 'Gemini key galat lag rahi hai'))
-        c = [m['name'].split('/')[-1] for m in r.get('models', [])
-             if 'generateContent' in m.get('supportedGenerationMethods', [])
-             and 'flash' in m['name'] and not any(x in m['name'] for x in
-                                                  ('preview', 'exp', 'image', 'tts', 'live', 'lite', 'thinking'))]
-        if not c:
-            raise Exception('Gemini model nahi mila. config.json me "gemini_model" khud likhein '
-                            '(aistudio.google.com par naam dikhta hai).')
-        MISC_CACHE['gm'] = sorted(c)[-1]
-    return MISC_CACHE['gm']
+                         headers={'x-goog-api-key': key}, timeout=20)
+        j = r.json()
+        if r.status_code != 200 or 'error' in j:
+            raise Exception((j.get('error') or {}).get('message', 'Gemini model list error'))
+        lst = []
+        for m in j.get('models', []):
+            if isinstance(m, dict) and 'generateContent' in m.get('supportedGenerationMethods', []):
+                n = str(m.get('name') or '').split('/')[-1].strip()
+                if n:
+                    lst.append(n)
+        MISC_CACHE['gm_list'] = lst
+        MISC_CACHE['gm_at'] = now
+        return lst
+    except Exception:
+        return MISC_CACHE.get('gm_list') or []
+
+
+def _gemini_models(key):
+    order, seen = [], set()
+
+    def add(m):
+        if not isinstance(m, str):
+            return
+        m = m.strip().split('/')[-1]
+        if m and m not in seen:
+            seen.add(m)
+            order.append(m)
+
+    pref = cfg_str('gemini_model')
+    if pref:
+        add(pref)
+    add(MISC_CACHE.get('gm'))   # jo model last baar chala tha
+    avail = _gemini_available(key)
+    chat = [m for m in avail
+            if 'flash' in m.lower() and not any(x in m.lower() for x in GEMINI_SKIP_WORDS)]
+    for m in GEMINI_PREF:
+        if m in chat:
+            add(m)
+    for m in sorted(chat, reverse=True):
+        add(m)
+    if not avail:
+        for m in GEMINI_PREF:
+            add(m)
+    now = time.time()
+    fresh = [m for m in order if GEMINI_MODEL_BAD.get(m, 0) <= now]
+    return fresh or order
+
+
+def gemini_model(key):
+    models = _gemini_models(key)
+    if not models:
+        raise Exception('Gemini model nahi mila. config.json me "gemini_model" khud likhein '
+                        '(jaise gemini-3.5-flash-lite).')
+    return models[0]
+
+
+def _gemini_retry_secs(j):
+    try:
+        for d in ((j.get('error') or {}).get('details') or []):
+            if isinstance(d, dict) and d.get('retryDelay'):
+                return int(float(str(d['retryDelay']).strip().rstrip('s')))
+    except Exception:
+        pass
+    return 0
+
+
+def _gemini_retry_wait(sec):
+    if sec >= 3600:
+        return f'{sec // 3600} ghante {(sec % 3600) // 60} minute baad'
+    if sec >= 60:
+        return f'{max(1, sec // 60)} minute baad'
+    return f'{max(1, sec)} second baad'
+
+
+def _gemini_fail_message(last):
+    if not last:
+        return 'Gemini se jawab nahi mila. Dobara try karein.'
+    mdl = last.get('mdl') or 'Gemini'
+    code = last.get('code') or 500
+    if last.get('quota'):
+        sec = last.get('retrySecs') or 0
+        tail = f' {_gemini_retry_wait(sec)} reset hone par dobara try karein.' if sec else ' Thodi der baad dobara try karein.'
+        return (f'Gemini ka free quota is waqt khatam hai (model: {mdl}).' + tail +
+                ' Ya config.json me doosra gemini_model (jaise gemini-3.5-flash-lite) daal kar server restart karein.')
+    if code == 404:
+        return (f'Gemini model {mdl} is API key ke liye available nahi hai. '
+                'config.json me gemini_model badal kar (jaise gemini-3.5-flash-lite) server restart karein.')
+    if last.get('timeout'):
+        return 'Gemini ne time par jawab nahi diya (timeout). Dobara try karein.'
+    if last.get('network'):
+        return 'Gemini network problem: internet check karein aur dobara try karein.'
+    msg = re.sub(r'\s+', ' ', str(last.get('msg') or 'error')).strip()
+    if len(msg) > 220:
+        msg = msg[:217].rstrip() + '...'
+    return f'Gemini ({mdl}): {msg}'
 
 
 @app.route('/api/status')
@@ -1459,27 +1562,65 @@ def _chat_gemini(gk, system, m):
         return jsonify({'error': 'Gemini key set nahi hai. config.json me gemini_api_key daalein '
                                  '(aistudio.google.com/apikey se free banti hai), phir run.bat dobara chalayein. '
                                  'Ya bilkul free/local AI ke liye config.json me provider "ollama" karein.'}), 400
-    mdl = gemini_model(gk)
-    r = requests.post(f'https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent',
-                      headers={'x-goog-api-key': gk, 'content-type': 'application/json'},
-                      json={'systemInstruction': {'parts': [{'text': system}]},
-                            'contents': [{'role': 'user' if x['role'] == 'user' else 'model',
-                                          'parts': [{'text': x['content']}]} for x in m],
-                            'generationConfig': {'maxOutputTokens': 1800}}, timeout=75)
-    try:
-        j = r.json()
-    except Exception:
-        j = {}
-    if r.status_code != 200:
-        msg = (j.get('error') or {}).get('message') or ('error ' + str(r.status_code))
-        return jsonify({'error': f'Gemini ({mdl}): {msg}'}), 500
-    cand = (j.get('candidates') or [{}])[0]
-    parts = (cand.get('content') or {}).get('parts') or []
-    reply = ''.join(x.get('text', '') for x in parts).strip()
-    if not reply:
-        reason = cand.get('finishReason') or (j.get('promptFeedback') or {}).get('blockReason')
-        reply = f'Jawab khaali aaya{f" ({reason})" if reason else ""}, sawaal thoda badal kar dobara try karein.'
-    return jsonify({'reply': reply})
+    models = _gemini_models(gk)
+    if not models:
+        return jsonify({'error': 'Gemini model nahi mila. config.json me "gemini_model" (jaise gemini-3.5-flash-lite) '
+                                 'daalein ya internet check karein.'}), 500
+    payload = {
+        'systemInstruction': {'parts': [{'text': system}]},
+        'contents': [{'role': 'user' if x['role'] == 'user' else 'model',
+                      'parts': [{'text': x['content']}]} for x in m],
+        'generationConfig': {'maxOutputTokens': 1800},
+    }
+    last = None
+    for mdl in models:
+        try:
+            r = requests.post(f'https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent',
+                              headers={'x-goog-api-key': gk, 'content-type': 'application/json'},
+                              json=payload, timeout=75)
+        except requests.Timeout:
+            last = {'mdl': mdl, 'code': 504, 'timeout': True}
+            break
+        except requests.RequestException as e:
+            last = {'mdl': mdl, 'code': 502, 'network': True, 'msg': str(e)}
+            break
+        try:
+            j = r.json()
+        except Exception:
+            j = {}
+        if r.status_code == 200:
+            cand = (j.get('candidates') or [{}])[0]
+            parts = (cand.get('content') or {}).get('parts') or []
+            reply = ''.join(x.get('text', '') for x in parts).strip()
+            if reply:
+                MISC_CACHE['gm'] = mdl
+                GEMINI_MODEL_BAD.pop(mdl, None)
+                return jsonify({'reply': reply})
+            reason = cand.get('finishReason') or (j.get('promptFeedback') or {}).get('blockReason')
+            return jsonify({'reply': f'Jawab khaali aaya{f" ({reason})" if reason else ""}, sawaal thoda badal kar dobara try karein.'})
+        err = j.get('error') if isinstance(j.get('error'), dict) else {}
+        emsg = str(err.get('message') or ('error ' + str(r.status_code)))
+        low = (str(err.get('status') or '') + ' ' + emsg).lower()
+        quota = r.status_code == 429 or 'resource_exhausted' in low or 'quota' in low or 'rate limit' in low
+        if quota:
+            sec = _gemini_retry_secs(j)
+            # daily/long quota ho to model ko kuch der skip karo, per-minute ho to chhota wait
+            skip = max(60, min(sec or 600, 12 * 3600))
+            GEMINI_MODEL_BAD[mdl] = time.time() + skip
+            last = {'mdl': mdl, 'code': 429, 'quota': True, 'retrySecs': sec}
+            continue
+        if r.status_code == 404 or 'not found' in low or 'not supported' in low:
+            GEMINI_MODEL_BAD[mdl] = time.time() + 6 * 3600
+            last = {'mdl': mdl, 'code': 404, 'msg': emsg}
+            continue
+        if r.status_code in (500, 502, 503, 504):
+            GEMINI_MODEL_BAD[mdl] = time.time() + 120
+            last = {'mdl': mdl, 'code': r.status_code, 'msg': emsg}
+            continue
+        # 400/401/403 = key ya request problem; doosre model se bhi wahi hoga
+        last = {'mdl': mdl, 'code': r.status_code, 'msg': emsg}
+        break
+    return jsonify({'error': _gemini_fail_message(last)}), 500
 
 
 def _chat_deepseek(dk, system, m):
